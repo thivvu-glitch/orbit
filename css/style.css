@@ -291,3 +291,18 @@ button { cursor: pointer; }
   body { display: flex; justify-content: center; }
   .shell { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
+
+/* Übungsfotos aus der Datenbank */
+.hero-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.hero-foto .hero-label { padding: 3px 6px; border-radius: 6px; background: rgba(5, 7, 13, 0.8); color: var(--ink); }
+.ex-name, .ex-link { color: var(--ink); text-decoration: none; }
+.ex-name { display: block; font-size: 15px; font-weight: 700; }
+.ex-name:hover, .ex-link:hover b { color: var(--c, #FF7A3D); }
+.foto-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.foto { position: relative; margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 122, 61, 0.4); aspect-ratio: 3 / 2; background: var(--glass); }
+.foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto figcaption { position: absolute; left: 8px; top: 8px; padding: 2px 6px; border-radius: 5px; background: rgba(5, 7, 13, 0.8); font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--ink); text-transform: uppercase; }
+.schritte { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; }
+.schritte li::marker { color: #FF7A3D; font-family: var(--mono); }
+.icon.add { color: #FF7A3D; border-color: rgba(255, 122, 61, 0.5); }
+.icon.add:hover { background: #FF7A3D; color: #05070D; }

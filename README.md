@@ -38,9 +38,14 @@ Die Tabellen-Tabs (`uebungen`, `plan`, `training`, …) entstehen beim ersten Sp
 
 Ohne Verbindung läuft die App komplett lokal im Browser. Daten bleiben dann auf dem Gerät.
 
-### 3. Eigene Fotos der Übungen
+### 3. Übungen, Fotos und Anleitungen
 
-Bilder in `assets/uebungen/` ablegen, zum Beispiel `kniebeuge.jpg`. Dann in der Tabelle `uebungen` in der Spalte `bild` den Pfad eintragen: `assets/uebungen/kniebeuge.jpg`. Ohne Bild erscheint ein Platzhalter mit dem Anfangsbuchstaben.
+Die Übungen im Pool haben Fotos und eine Schritt-für-Schritt-Anleitung aus der [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (gemeinfrei, über 800 Übungen). Die Fotos werden per Link von GitHub geladen.
+
+- **Übung ansehen:** Im Training oder im Pool auf den Namen tippen. Die Detailansicht zeigt Start- und Endposition, die Muskeln und die Anleitung.
+- **Neue Übung holen:** Im Übungs-Pool oben unter „Aus der Übungsdatenbank holen“ ein englisches Wort suchen (z. B. `squat`, `row`, `curl`) und mit **+** hinzufügen. Name, Muskelgruppe und Typ lassen sich danach in der Übung ändern.
+- **Coach:** Beim nächsten Block nimmt der Plan für die wechselnden Plätze Übungen vom Typ „Zusatz“ aus der passenden Muskelgruppe, und zwar die am längsten nicht trainierte. Neu geholte Übungen kommen so automatisch dran.
+- **Eigenes Foto:** In der Übung unter „Eigenes Foto (Link)“ einen Bild-Link eintragen, zum Beispiel `assets/uebungen/kniebeuge.jpg` für ein Bild in diesem Ordner.
 
 ### 4. Lokal ausprobieren
 

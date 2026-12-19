@@ -24,6 +24,8 @@ const ansichten = {
   viewHeute: heute.viewHeute,
   viewFitness: fitness.viewFitness,
   viewUebungen: fitness.viewUebungen,
+  viewUebung: () => fitness.viewUebung('kniebeuge'),
+  viewUebungFehlt: () => fitness.viewUebung('gibt-es-nicht'),
   viewHaushalt: haushalt.viewHaushalt,
   viewEinkauf: einkauf.viewEinkauf,
   viewOrga: orga.viewOrga,

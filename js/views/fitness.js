@@ -1,15 +1,18 @@
 // Fitness: Trainingstag loggen, Vorschläge, Fortschritt, Essen, Block bauen, Übungs-Pool.
 import * as store from '../store.js';
-import { iso, parseIso, addMonate, vorschlag, kcal, serie, naechsteTag, aktuellerBlock, blockEnde, baueBlock } from '../logic.js';
-import { VORLAGE, MUSKELGRUPPEN, TYPEN } from '../seed.js';
+import { iso, parseIso, addMonate, vorschlag, kcal, serie, naechsteTag, aktuellerBlock, blockEnde, baueBlock, ergaenzeUebungen } from '../logic.js';
+import { VORLAGE, MUSKELGRUPPEN, TYPEN, UEBUNGEN } from '../seed.js';
+import { ladeDatenbank, suche, ausDatenbank, bildUrl, geraetDe, muskelnDe, gruppeVon, DB_QUELLE } from '../uebungsdb.js';
 import { kopf, esc, slot, leer, toast } from '../ui.js';
 
 const FARBE = '#FF7A3D';
 let aktivTag = null;
+// Suche in der Übungsdatenbank (nur im Speicher, nicht im Sheet)
+const db = { status: '', text: '', gruppe: '', treffer: [], fehler: '' };
 
 const pool = () => store.alle('uebungen');
 const uebungVon = (id) =>
-  pool().find((u) => u.id === id) || { id, name: id, gruppe: '', typ: 'Zusatz', geraet: '', met: 5, schritt: 0, bild: '' };
+  pool().find((u) => u.id === id) || { id, name: id, gruppe: '', typ: 'Zusatz', geraet: '', met: 5, schritt: 0, bild: '', bild2: '', muskeln: '', muskeln2: '', anleitung: '' };
 const kg = () => Number(store.getEinstellungen().kg) || 83;
 const kcalZiel = () => Number(store.getEinstellungen().kcalZiel) || 2600;
 const datumDe = (d) => (d ? d.toLocaleDateString('de-CH') : '–');
@@ -33,7 +36,13 @@ function sparkline(werte) {
   <div class="kv"><span>Start ${werte[0].e1rm} kg</span><span>Zuletzt ${werte[werte.length - 1].e1rm} kg</span></div>`;
 }
 
-function hero(titel) {
+function hero(titel, bild = '') {
+  if (bild) {
+    return `<div class="hero hero-foto" style="--c:${FARBE}">
+      <img src="${esc(bild)}" alt="" loading="lazy">
+      <span class="hero-label">${esc(titel)}</span>
+    </div>`;
+  }
   return `<div class="hero" style="--c:${FARBE}">
     <span class="hero-label">${esc(titel)}</span>
     <div class="persp"><div class="spin">
@@ -70,7 +79,7 @@ export function viewFitness() {
       const u = uebungVon(z.uebungId);
       if (u.typ === 'Ausdauer') {
         return `<div class="ex">
-          <div class="ex-head">${slot(u.bild, FARBE, u.name[0])}<div class="grow"><b>${esc(u.name)}</b><span class="hint">${esc(z.dauer)} min locker</span></div></div>
+          <div class="ex-head">${slot(u.bild, FARBE, u.name[0])}<div class="grow"><a class="ex-name" href="#/uebung/${esc(u.id)}">${esc(u.name)}</a><span class="hint">${esc(z.dauer)} min locker</span></div></div>
         </div>`;
       }
       const v = vorschlag(u, training.filter((t) => t.uebungId === u.id));
@@ -79,7 +88,7 @@ export function viewFitness() {
         .map((r) => `<option value="${r}" ${r === 8 ? 'selected' : ''}>${r}</option>`)
         .join('');
       return `<div class="ex">
-        <div class="ex-head">${slot(u.bild, FARBE, u.name[0])}<div class="grow"><b>${esc(u.name)}</b><span class="tag-mini">${esc(z.saetze)} × ${esc(z.wdh)}</span></div></div>
+        <div class="ex-head">${slot(u.bild, FARBE, u.name[0])}<div class="grow"><a class="ex-name" href="#/uebung/${esc(u.id)}">${esc(u.name)}</a><span class="tag-mini">${esc(z.saetze)} × ${esc(z.wdh)}</span></div></div>
         <p class="hint">${esc(v.text)}</p>
         <div class="ex-inputs">
           <label>kg<input name="g-${esc(z.id)}" type="number" step="0.5" inputmode="decimal" value="${esc(gewicht)}"></label>
@@ -135,7 +144,7 @@ export function viewFitness() {
     .join('') || leer('Heute noch nichts eingetragen.');
 
   return `${kopf('FITNESS', 'Training', `Block ${block} · bis ${datumDe(ende)}`, FARBE)}
-    ${hero(zeilen[0] ? `${zeilen[0].tagName.toUpperCase()} · TAG ${tag}` : 'KEIN PLAN')}
+    ${hero(zeilen[0] ? `${zeilen[0].tagName.toUpperCase()} · TAG ${tag}` : 'KEIN PLAN', zeilen[0] ? uebungVon(zeilen[0].uebungId).bild : '')}
     <div class="chips">${chips}</div>
     ${logForm}
     <section class="card">
@@ -172,7 +181,7 @@ export function viewUebungen() {
           .map(
             (u) => `<div class="row">
               ${slot(u.bild, FARBE, u.name[0])}
-              <div class="grow"><b>${esc(u.name)}</b><div class="hint">${esc(u.typ)} · ${esc(u.geraet)} · MET ${esc(u.met)}</div></div>
+              <a class="grow ex-link" href="#/uebung/${esc(u.id)}"><b>${esc(u.name)}</b><div class="hint">${esc(u.typ)} · ${esc(u.geraet)} · MET ${esc(u.met)}</div></a>
               <button class="icon" type="button" data-action="uebung-del" data-id="${esc(u.id)}" aria-label="${esc(u.name)} entfernen">×</button>
             </div>`
           )
@@ -182,8 +191,9 @@ export function viewUebungen() {
     .join('');
   return `${kopf('FITNESS · POOL', 'Übungs-Pool', `${liste.length} Übungen`, FARBE)}
     <a class="link" href="#/fitness">← zurück zum Training</a>
+    ${dbKarte()}
     <form class="card" data-form="uebung-neu">
-      <span class="label">Neue Übung</span>
+      <span class="label">Eigene Übung erfassen</span>
       <label class="field">Name<input name="name" required></label>
       <div class="grid2">
         <label class="field">Muskelgruppe<select name="gruppe">${MUSKELGRUPPEN.map((g) => `<option>${g}</option>`).join('')}</select></label>
@@ -191,11 +201,93 @@ export function viewUebungen() {
         <label class="field">Gerät<input name="geraet" value="Langhantel"></label>
         <label class="field">MET<input name="met" type="number" step="0.5" value="5"></label>
         <label class="field">Schritt kg<input name="schritt" type="number" step="0.25" value="1.25"></label>
-        <label class="field">Bild<input name="bild" placeholder="assets/uebungen/kniebeuge.jpg"></label>
+        <label class="field">Bild (Link)<input name="bild" placeholder="assets/uebungen/kniebeuge.jpg"></label>
       </div>
       <button class="btn" type="submit">Übung speichern</button>
     </form>
     ${abschnitte}`;
+}
+
+function dbKarte() {
+  const imPool = new Set(pool().map((u) => u.dbId).filter(Boolean));
+  let inhalt = '';
+  if (db.status === 'laedt') inhalt = leer('Lade die Übungsdatenbank …');
+  else if (db.status === 'fehler') inhalt = leer(`Datenbank nicht erreichbar: ${db.fehler}`);
+  else if (db.status === 'ok' && !db.treffer.length) inhalt = leer('Nichts gefunden. Versuch ein anderes englisches Wort, z. B. squat, curl oder row.');
+  else if (db.status === 'ok') {
+    inhalt = db.treffer
+      .map((e) => `<div class="row">
+          ${slot(bildUrl(e.id, 0), FARBE, e.name[0])}
+          <div class="grow"><b>${esc(e.name)}</b><div class="hint">${esc(gruppeVon(e))} · ${esc(geraetDe(e.equipment))} · ${esc(muskelnDe(e.primaryMuscles))}</div></div>
+          ${imPool.has(e.id)
+            ? '<span class="tag-mini">im Pool</span>'
+            : `<button class="icon add" type="button" data-action="db-add" data-id="${esc(e.id)}" aria-label="${esc(e.name)} zum Pool hinzufügen">+</button>`}
+        </div>`)
+      .join('');
+  }
+  return `<form class="card" data-form="db-suche">
+    <span class="label">Aus der Übungsdatenbank holen · über 800 Übungen mit Fotos</span>
+    <div class="grid2">
+      <label class="field">Suche (englisch)<input name="text" value="${esc(db.text)}" placeholder="z. B. squat, row, press"></label>
+      <label class="field">Muskelgruppe<select name="gruppe"><option value="">Alle</option>${MUSKELGRUPPEN.map((g) => `<option ${g === db.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+    </div>
+    <button class="btn ghost" type="submit">Suchen</button>
+    ${inhalt}
+  </form>`;
+}
+
+function liste(text) {
+  return String(text || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+}
+
+export function viewUebung(id) {
+  const u = pool().find((x) => x.id === id);
+  if (!u) {
+    return `${kopf('FITNESS · ÜBUNG', 'Nicht gefunden', '', FARBE)}
+      <a class="link" href="#/uebungen">← zum Übungs-Pool</a>`;
+  }
+  const schritte = String(u.anleitung || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const fotos = u.bild
+    ? `<div class="foto-paar">
+        <figure class="foto"><img src="${esc(u.bild)}" alt="${esc(u.name)}, Startposition" loading="lazy"><figcaption>1 · Start</figcaption></figure>
+        ${u.bild2 ? `<figure class="foto"><img src="${esc(u.bild2)}" alt="${esc(u.name)}, Endposition" loading="lazy"><figcaption>2 · Ende</figcaption></figure>` : ''}
+      </div>`
+    : `<section class="card">${leer('Noch kein Foto. Unten kannst du einen Bild-Link eintragen.')}</section>`;
+  const chips = [
+    ...liste(u.muskeln).map((m) => `<span class="chip on">${esc(m)}</span>`),
+    ...liste(u.muskeln2).map((m) => `<span class="chip">${esc(m)}</span>`),
+  ];
+  const anleitung = schritte.length
+    ? `<ol class="schritte">${schritte.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
+    : leer('Keine Anleitung hinterlegt.');
+  const sprache = u.sprache === 'en' ? leer('Anleitung auf Englisch aus der Datenbank.') : '';
+  const quelle = u.dbId
+    ? `<p class="hint">Fotos und Anleitung: <a href="${DB_QUELLE}" target="_blank" rel="noopener">Free Exercise DB</a> (gemeinfrei).</p>`
+    : '';
+  return `${kopf('FITNESS · ÜBUNG', u.name, `${u.geraet} · ${u.gruppe} · ${u.typ}`, FARBE)}
+    <a class="link" href="#/uebungen">← zum Übungs-Pool</a>
+    ${fotos}
+    ${chips.length ? `<section class="card"><span class="label">Muskeln · Hauptmuskel orange</span><div class="chips" style="--c:${FARBE}">${chips.join('')}</div></section>` : ''}
+    <section class="card"><span class="label">So geht's</span>${anleitung}${sprache}${quelle}</section>
+    <form class="card" data-form="uebung-bearbeiten">
+      <span class="label">Bearbeiten</span>
+      <input type="hidden" name="id" value="${esc(u.id)}">
+      <label class="field">Name<input name="name" required value="${esc(u.name)}"></label>
+      <div class="grid2">
+        <label class="field">Muskelgruppe<select name="gruppe">${MUSKELGRUPPEN.map((g) => `<option ${g === u.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+        <label class="field">Typ<select name="typ">${TYPEN.map((t) => `<option ${t === u.typ ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      </div>
+      <label class="field">Eigenes Foto (Link)<input name="bild" value="${esc(u.bild)}"></label>
+      <button class="btn ghost" type="submit">Speichern</button>
+      <p class="hint">Der Coach nimmt beim nächsten Block Übungen vom Typ «Zusatz», passend zur Muskelgruppe.</p>
+    </form>`;
+}
+
+// Beim Start: ältere Pool-Einträge um Fotos und Anleitung aus den Startdaten ergänzen.
+export async function uebungenAuffrischen() {
+  const zeilen = ergaenzeUebungen(pool(), UEBUNGEN);
+  if (zeilen.length) await store.speichernViele('uebungen', zeilen);
+  return zeilen.length;
 }
 
 function slug(text) {
@@ -238,9 +330,56 @@ export const aktionen = {
   async 'essen-del'(el) {
     await store.entfernen('essen', el.dataset.id);
   },
+
+  async 'db-add'(el) {
+    const alle = await ladeDatenbank();
+    const e = alle.find((x) => x.id === el.dataset.id);
+    if (!e) throw new Error('Übung nicht mehr in der Datenbank');
+    if (pool().some((u) => u.dbId === e.id)) {
+      toast('Schon im Pool');
+      return;
+    }
+    await store.speichern('uebungen', ausDatenbank(e));
+    toast(`${e.name} ist im Pool. Den Namen kannst du in der Übung ändern.`);
+  },
 };
 
 export const formulare = {
+  async 'db-suche'(form) {
+    const f = new FormData(form);
+    db.text = String(f.get('text') || '').trim();
+    db.gruppe = String(f.get('gruppe') || '');
+    db.status = 'laedt';
+    store.aktualisieren();
+    try {
+      const alle = await ladeDatenbank();
+      db.treffer = suche(alle, db.text, db.gruppe, 20);
+      db.status = 'ok';
+    } catch (err) {
+      db.status = 'fehler';
+      db.fehler = err.message;
+    }
+    store.aktualisieren();
+  },
+
+  async 'uebung-bearbeiten'(form) {
+    const f = new FormData(form);
+    const u = pool().find((x) => x.id === f.get('id'));
+    if (!u) throw new Error('Übung nicht gefunden');
+    const name = String(f.get('name') || '').trim();
+    if (!name) throw new Error('Bitte einen Namen eintragen');
+    const bild = String(f.get('bild') || '').trim();
+    await store.speichern('uebungen', {
+      ...u,
+      name,
+      gruppe: String(f.get('gruppe')),
+      typ: String(f.get('typ')),
+      bild,
+      bild2: bild === u.bild ? u.bild2 || '' : '',
+    });
+    toast('Übung gespeichert');
+  },
+
   async 'log-tag'(form) {
     const plan = store.alle('plan');
     const block = aktuellerBlock(plan);
@@ -297,6 +436,10 @@ export const formulare = {
       met: Number(f.get('met')) || 3,
       schritt: Number(f.get('schritt')) || 0,
       bild: String(f.get('bild') || '').trim(),
+      bild2: '',
+      muskeln: '',
+      muskeln2: '',
+      anleitung: '',
     });
     form.reset();
     toast('Übung im Pool gespeichert');

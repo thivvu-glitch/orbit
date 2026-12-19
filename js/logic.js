@@ -202,3 +202,23 @@ export function ics(termine, aufgaben) {
 export function zahl(n, stellen = 1) {
   return Number(n || 0).toLocaleString('de-CH', { maximumFractionDigits: stellen });
 }
+
+// Ergänzt Übungen im Pool um Fotos, Muskeln und Anleitung aus den Startdaten,
+// wenn diese Felder noch leer sind. Eigene Einträge (z. B. ein eigenes Foto) bleiben unberührt.
+const ERGAENZ_FELDER = ['dbId', 'bild', 'bild2', 'muskeln', 'muskeln2', 'anleitung', 'sprache'];
+
+export function ergaenzeUebungen(pool, startdaten) {
+  const nachId = new Map(startdaten.map((u) => [u.id, u]));
+  const geaendert = [];
+  for (const u of pool) {
+    const s = nachId.get(u.id);
+    if (!s) continue;
+    const patch = {};
+    for (const f of ERGAENZ_FELDER) {
+      const leer = u[f] === undefined || u[f] === null || u[f] === '';
+      if (leer && s[f]) patch[f] = s[f];
+    }
+    if (Object.keys(patch).length) geaendert.push({ ...u, ...patch });
+  }
+  return geaendert;
+}

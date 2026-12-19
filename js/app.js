@@ -12,6 +12,7 @@ const ROUTEN = {
   heute: heute.viewHeute,
   fitness: fitness.viewFitness,
   uebungen: fitness.viewUebungen,
+  uebung: fitness.viewUebung,
   haushalt: haushalt.viewHaushalt,
   einkauf: einkauf.viewEinkauf,
   orga: orga.viewOrga,
@@ -33,9 +34,11 @@ const FORMULARE = Object.assign({}, fitness.formulare, haushalt.formulare, einka
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
+// Route aus der Adresse, z. B. #/uebung/kniebeuge → { r: 'uebung', param: 'kniebeuge' }
 function aktuelleRoute() {
-  const r = location.hash.replace(/^#\//, '') || 'heute';
-  return ROUTEN[r] ? r : 'heute';
+  const [r, ...rest] = (location.hash.replace(/^#\//, '') || 'heute').split('/');
+  const param = decodeURIComponent(rest.join('/'));
+  return ROUTEN[r] ? { r, param } : { r: 'heute', param: '' };
 }
 
 function zeichneNav(tab) {
@@ -45,14 +48,15 @@ function zeichneNav(tab) {
 }
 
 function zeichne() {
-  const r = aktuelleRoute();
+  const { r, param } = aktuelleRoute();
+  const schluessel = param ? `${r}/${param}` : r;
   const merke = view.scrollTop;
-  const gleicheRoute = view.dataset.route === r;
-  view.innerHTML = ROUTEN[r]();
-  view.dataset.route = r;
+  const gleicheRoute = view.dataset.route === schluessel;
+  view.innerHTML = ROUTEN[r](param);
+  view.dataset.route = schluessel;
   if (gleicheRoute) view.scrollTop = merke;
   else view.scrollTop = 0;
-  const tab = NAV.find((n) => n.id === r)?.tab || (r === 'uebungen' ? 'fitness' : '');
+  const tab = NAV.find((n) => n.id === r)?.tab || (r === 'uebungen' || r === 'uebung' ? 'fitness' : '');
   zeichneNav(tab);
 }
 
@@ -104,6 +108,11 @@ async function start() {
     toast(`Google Sheets nicht erreichbar, lokale Kopie wird genutzt: ${err.message}`, true);
   }
   zeichne();
+  try {
+    await fitness.uebungenAuffrischen();
+  } catch (err) {
+    toast(`Übungsfotos konnten nicht gespeichert werden: ${err.message}`, true);
+  }
 }
 
 start();
