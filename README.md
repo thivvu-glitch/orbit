@@ -1,6 +1,6 @@
-# Alltag
+# Orbit
 
-Persönliche Web-App für Fitness, Haushalt, Einkauf und Organisation. Läuft im Browser und auf dem iPhone (zum Home-Bildschirm hinzufügen). Daten liegen lokal im Browser und optional in einer Google Sheets-Tabelle.
+Orbit ist deine persönliche Web-App für Fitness, Haushalt, Einkauf und Organisation. Läuft im Browser und auf dem iPhone (zum Home-Bildschirm hinzufügen). Daten liegen lokal im Browser und optional in einer Google Sheets-Tabelle.
 
 ## Aufbau
 
@@ -18,7 +18,7 @@ Persönliche Web-App für Fitness, Haushalt, Einkauf und Organisation. Läuft im
 
 ### 1. Google Tabelle und Backend (optional, aber empfohlen)
 
-1. Neue Google Tabelle anlegen, zum Beispiel „Alltag“.
+1. Google Tabelle „Alltag“ öffnen (liegt schon in deinem Drive).
 2. Menü **Erweiterungen → Apps Script**. Den Inhalt von `apps-script/Code.gs` komplett einfügen und speichern.
 3. Zahnrad **Projekteinstellungen → Skript-Eigenschaften → Eigenschaft hinzufügen**:
    - Name: `ALLTAG_TOKEN`

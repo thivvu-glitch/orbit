@@ -170,7 +170,7 @@ function stempel() {
 
 export function ics(termine, aufgaben) {
   const ohne = (s) => String(s).replace(/-/g, '');
-  const zeilen = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Alltag//DE', 'CALSCALE:GREGORIAN'];
+  const zeilen = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Orbit//DE', 'CALSCALE:GREGORIAN'];
   for (const t of termine) {
     const zeit = (t.zeit || '09:00').replace(':', '') + '00';
     zeilen.push(

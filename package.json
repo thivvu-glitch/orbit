@@ -1,8 +1,8 @@
 {
-  "name": "alltag-app",
+  "name": "orbit",
   "version": "0.1.0",
   "private": true,
-  "description": "Persönliche Alltags-App: Fitness, Haushalt, Einkauf, Organisation. Plain JS, ohne Build.",
+  "description": "Orbit, persönliche Alltags-App: Fitness, Haushalt, Einkauf, Organisation. Plain JS, ohne Build.",
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",

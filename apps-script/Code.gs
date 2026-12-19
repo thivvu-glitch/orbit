@@ -1,5 +1,5 @@
 /**
- * Alltag-Backend für Google Sheets.
+ * Orbit-Backend für Google Sheets.
  * Jede Tabelle (Sheet-Tab) entspricht einer Sammlung der App, z. B. "training".
  * Spalten entstehen automatisch aus den Feldern der Daten.
  * Einrichtung: siehe README.md
@@ -8,7 +8,7 @@
 const TOKEN_PROPERTY = 'ALLTAG_TOKEN';
 
 function doGet() {
-  return antwort_({ ok: true, hinweis: 'Alltag-Backend läuft. Zugriff nur mit Token über die App.' });
+  return antwort_({ ok: true, hinweis: 'Orbit-Backend läuft. Zugriff nur mit Token über die App.' });
 }
 
 function doPost(e) {
