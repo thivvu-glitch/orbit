@@ -18,7 +18,7 @@ Orbit ist deine persönliche Web-App für Fitness, Haushalt, Einkauf und Organis
 
 ### 1. Google Tabelle und Backend (optional, aber empfohlen)
 
-1. Google Tabelle „Alltag“ öffnen (liegt schon in deinem Drive).
+1. Google Tabelle „Orbit“ öffnen (liegt schon in deinem Drive).
 2. Menü **Erweiterungen → Apps Script**. Den Inhalt von `apps-script/Code.gs` komplett einfügen und speichern.
 3. Zahnrad **Projekteinstellungen → Skript-Eigenschaften → Eigenschaft hinzufügen**:
    - Name: `ALLTAG_TOKEN`
