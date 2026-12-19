@@ -1,0 +1,79 @@
+// Gemeinsame Bausteine für alle Fitness-Screens: Farbe, Unternavigation, Block, Gym, Übungen.
+import * as store from '../store.js';
+import { esc } from '../ui.js';
+import { blockWoche, phaseVon, laufenderBlock, BLOCK_WOCHEN } from '../logic.js';
+import { STANDARD_GYM } from '../seed.js';
+
+export const FARBE = '#FF7A3D';
+
+export const pool = () => store.alle('uebungen');
+
+export function uebungVon(id) {
+  return (
+    pool().find((u) => u.id === id) || {
+      id, name: id, gruppe: '', typ: 'Zusatz', geraet: '', met: 5, schritt: 0,
+      bild: '', bild2: '', muskeln: '', muskeln2: '', anleitung: '',
+    }
+  );
+}
+
+const einst = () => store.getEinstellungen();
+export const kg = () => Number(einst().kg) || 83;
+export const kcalZiel = () => Number(einst().kcalZiel) || 2600;
+export const proteinZiel = () => Number(einst().proteinZiel) || 0;
+
+export function blockInfo(jetzt = new Date()) {
+  const plan = store.alle('plan');
+  const block = laufenderBlock(plan, jetzt);
+  const blockPlan = plan.filter((p) => Number(p.block) === block);
+  const start = blockPlan[0] ? blockPlan[0].start : '';
+  const woche = blockWoche(start, jetzt);
+  return { plan, block, blockPlan, start, woche, wocheAnzeige: Math.min(woche, BLOCK_WOCHEN), phase: phaseVon(woche) };
+}
+
+export function gyms() {
+  const liste = store.alle('gyms');
+  return liste.length ? liste : [STANDARD_GYM];
+}
+
+export function aktiverGym() {
+  const id = einst().gymId;
+  const liste = gyms();
+  return liste.find((g) => g.id === id) || liste[0];
+}
+
+export function gymGeraete(gym) {
+  return String((gym && gym.geraete) || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+export function hatGeraet(uebung, gym = aktiverGym()) {
+  const geraete = gymGeraete(gym);
+  return !geraete.length || !uebung.geraet || geraete.includes(uebung.geraet);
+}
+
+const TABS = [
+  ['fitness', 'Heute'],
+  ['training', 'Training'],
+  ['uebungen', 'Pool'],
+  ['fortschritt', 'Fortschritt'],
+  ['essen', 'Essen'],
+];
+
+// Unternavigation wie im Prototyp
+export function fitnessNav(aktiv) {
+  return `<nav class="subnav" aria-label="Fitness-Bereiche" style="--c:${FARBE}">${TABS.map(
+    ([r, label]) => `<a href="#/${r}" class="${r === aktiv ? 'on' : ''}" ${r === aktiv ? 'aria-current="page"' : ''}>${esc(label)}</a>`
+  ).join('')}</nav>`;
+}
+
+// Bild einer Übung als kleines Vorschaubild (oder Platzhalter mit Anfangsbuchstaben)
+export function vorschau(uebung, gross = false) {
+  const cls = gross ? 'thumb thumb-l' : 'thumb';
+  if (uebung.bild) return `<span class="${cls}"><img src="${esc(uebung.bild)}" alt="" loading="lazy"></span>`;
+  return `<span class="${cls} leer" aria-hidden="true">${esc((uebung.name || '?')[0])}</span>`;
+}
+
+export const zahlDe = (n) => String(n).replace('.', ',');

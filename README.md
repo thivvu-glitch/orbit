@@ -9,7 +9,8 @@ Orbit ist deine persönliche Web-App für Fitness, Haushalt, Einkauf und Organis
 - `js/logic.js`: Rechenlogik ohne Oberfläche (Vorschläge, Blockbau, Kalender-Datei)
 - `js/seed.js`: Startdaten (Übungen, Trainingsvorlage, Haushalt-Aufgaben)
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
-- `js/views/`: eine Datei pro Bereich (heute, fitness, haushalt, einkauf, orga, einstellungen)
+- `js/views/`: eine Datei pro Bereich (heute, haushalt, einkauf, orga, einstellungen) und für Fitness: `fitness.js` (Heute), `training.js`, `pool.js`, `fortschritt.js`, `essen.js`, gemeinsame Teile in `fit.js`
+- `js/uebungsdb.js`: Anbindung an die freie Übungsdatenbank (Fotos, Anleitungen)
 - `apps-script/Code.gs`: Backend, wird in die Google Tabelle eingefügt
 - `assets/uebungen/`: eigene Fotos der Übungen
 - `tests/`: Tests für Logik, Datenschicht und Ansichten
@@ -65,11 +66,25 @@ Tab **Orga** → Button **Kalender-Datei herunterladen**. Auf dem iPhone die Dat
 
 Eine automatische Synchronisierung mit Google Kalender ist noch nicht gebaut.
 
+## Der Fitness-Bereich
+
+Oben im Fitness-Bereich gibt es fünf Reiter:
+
+- **Heute:** Gym wählen, Trainingstag wählen, die Übungen des Tages mit Zielgewicht sehen und das Training starten. Pro Gym legst du fest, welche Geräte es gibt. Fehlt ein Gerät, steht bei der Übung „Gerät fehlt“.
+- **Training:** eine Übung nach der anderen, mit Foto und Anleitung. Pro Satz Gewicht, Wiederholungen und RPE eintragen und abhaken. Danach läuft die Pause (3 Minuten bei Hauptübungen, 90 Sekunden sonst). „Tauschen“ ersetzt eine Übung nur für dieses Training durch eine aus derselben Muskelgruppe, die es im Gym gibt. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst.
+- **Pool:** alle Übungen mit Fotos, Suche und Filter nach Muskelgruppe. Neue Übungen holst du aus der Datenbank oder erfasst sie selbst.
+- **Fortschritt:** die 12 Wochen des Blocks mit Phasen, die Kurve des geschätzten Bestwerts (e1RM) für Kniebeuge, Bankdrücken und Kreuzheben, Hinweise vom Coach und der Knopf für den nächsten Block.
+- **Essen:** Bilanz für heute (Kalorien und Protein), Suche per Barcode-Nummer über Open Food Facts und Eintrag von Hand. Kamera-Scan und KI-Schätzung für Selbstgekochtes kommen später.
+
+Das Protein-Ziel stellst du in den Einstellungen ein.
+
 ## Wie die Vorschläge entstehen
 
-- **Training:** Alle Sätze einer Übung mit Zielwiederholungen geschafft und RPE 8 oder darunter: Gewicht um den Schritt der Übung erhöhen. Bei RPE 9.5 oder mehr: Gewicht halten. Keine KI, nur Regeln.
+- **Phasen:** Ein Block dauert 12 Wochen: Aufbau (Woche 1 bis 4, mehr Wiederholungen), Kraft (5 bis 8), Peak (9 bis 11, wenig Wiederholungen, schwer) und Test (Woche 12).
+- **Gewicht:** Aus dem letzten Training rechnet der Coach den geschätzten Bestwert (Gewicht × (1 + (Wiederholungen + Reserve) / 30), Reserve = 10 − RPE). Daraus folgt das Gewicht für die Ziel-Wiederholungen und das Ziel-RPE von heute, gerundet auf den Schritt der Übung. In derselben Phase ändert es sich höchstens um zwei Schritte pro Training. Keine KI, nur Regeln.
+- **Hinweise:** Steigt eine Hauptübung über drei Trainings nicht, schlägt der Coach eine Änderung vor. Einen neuen Bestwert meldet er auch.
 - **Kalorien:** grobe Schätzung nach MET-Formel (MET × Körpergewicht × Stunden). Das ist eine Faustregel, kein Messwert.
-- **Plan:** Alle drei Monate entsteht ein neuer Block aus der Vorlage in `js/seed.js`. Die Slots mit „rotiert“ nehmen die Zusatzübung aus dem Pool, die am längsten nicht trainiert wurde.
+- **Plan:** Alle drei Monate entsteht ein neuer Block aus der Vorlage in `js/seed.js`. Die Slots mit „rotiert“ nehmen die Zusatzübung aus dem Pool, die am längsten nicht trainiert wurde und die im gewählten Gym möglich ist.
 
 ## Tests
 

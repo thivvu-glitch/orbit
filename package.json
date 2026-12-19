@@ -7,7 +7,7 @@
   "scripts": {
     "start": "python3 -m http.server 8000",
     "test": "node --test tests/logic.test.mjs tests/views.test.mjs tests/uebungsdb.test.mjs",
-    "check": "node --check js/app.js && node --check js/store.js && node --check js/logic.js && node --check js/seed.js && node --check js/ui.js && node --check js/uebungsdb.js && node --check js/views/fitness.js"
+    "check": "node --check js/app.js && node --check js/store.js && node --check js/logic.js && node --check js/seed.js && node --check js/ui.js && node --check js/uebungsdb.js && node --check js/views/fitness.js && node --check js/views/fit.js && node --check js/views/training.js && node --check js/views/pool.js && node --check js/views/fortschritt.js && node --check js/views/essen.js"
   },
   "engines": {
     "node": ">=20"

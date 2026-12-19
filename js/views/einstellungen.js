@@ -24,6 +24,7 @@ export function viewEinstellungen() {
       <div class="grid2">
         <label class="field">Körpergewicht kg<input name="kg" type="number" step="0.5" value="${esc(e.kg || 83)}"></label>
         <label class="field">Kalorienziel<input name="kcalZiel" type="number" step="50" value="${esc(e.kcalZiel || 2600)}"></label>
+        <label class="field">Protein-Ziel g<input name="proteinZiel" type="number" step="5" value="${esc(e.proteinZiel || '')}" placeholder="z. B. 150"></label>
       </div>
       <button class="btn" type="submit">Speichern</button>
     </form>
@@ -52,7 +53,7 @@ export const formulare = {
     const f = new FormData(form);
     const patch = {};
     for (const [key, value] of f.entries()) {
-      if (key === 'kg' || key === 'kcalZiel') patch[key] = Number(value) || 0;
+      if (key === 'kg' || key === 'kcalZiel' || key === 'proteinZiel') patch[key] = Number(value) || 0;
       else patch[key] = String(value).trim();
     }
     // Felder der anderen Karte nicht überschreiben

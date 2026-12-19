@@ -6,6 +6,8 @@ import { bildUrl } from './uebungsdb.js';
 export const MUSKELGRUPPEN = ['Beine', 'Rücken', 'Brust', 'Schulter', 'Arme', 'Core', 'Ausdauer'];
 export const TYPEN = ['Haupt', 'Zusatz', 'Ausdauer'];
 export const LADEN = ['Supermarkt', 'Drogerie'];
+export const GERAETE = ['Langhantel', 'Kurzhantel', 'Kabelzug', 'Maschine', 'Körpergewicht', 'Kettlebell', 'SZ-Stange', 'Band', 'Strecke', 'Rad', 'Becken', 'Sonstiges'];
+export const STANDARD_GYM = { id: 'gym-haupt', name: 'Hauptgym', geraete: GERAETE.join(',') };
 
 // met = MET-Wert für die Kalorien-Schätzung, schritt = Gewichtsschritt bei Steigerung (kg)
 // dbId = Eintrag in der Free Exercise DB (Fotos und Anleitung), anleitung = Schritte auf Deutsch, eine pro Zeile
@@ -207,6 +209,7 @@ export function seedState() {
   });
   return {
     uebungen: UEBUNGEN.map((u) => ({ ...u })),
+    gyms: [{ ...STANDARD_GYM }],
     plan,
     training: [],
     einheiten: [],

@@ -3,7 +3,7 @@ import { seedState } from './seed.js';
 
 export const COLLECTIONS = [
   'uebungen', 'plan', 'training', 'einheiten', 'essen',
-  'haushalt', 'ausmisten', 'einkauf', 'termine', 'aufgaben',
+  'haushalt', 'ausmisten', 'einkauf', 'termine', 'aufgaben', 'gyms',
 ];
 
 const EINSTELLUNGEN_KEY = 'alltag.einstellungen';

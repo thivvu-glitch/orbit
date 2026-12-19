@@ -178,3 +178,68 @@ test('store: mit Sheets-URL wird Liste geholt und Anfrage im richtigen Format ge
   assert.ok(gesendet.some((g) => g.body.action === 'upsert' && g.body.collection === 'uebungen'));
   assert.equal(store.alle('uebungen').length, UEBUNGEN.length);
 });
+
+
+test('Phasen: Woche 1–4 Aufbau, 5–8 Kraft, 9–11 Peak, ab 12 Test', () => {
+  assert.equal(L.phaseVon(1).name, 'Aufbau');
+  assert.equal(L.phaseVon(5).name, 'Kraft');
+  assert.equal(L.phaseVon(11).name, 'Peak');
+  assert.equal(L.phaseVon(13).name, 'Test');
+  assert.equal(L.blockWoche('2027-01-01', new Date(2026, 11, 20)), 1, 'vor dem Start Woche 1');
+  assert.equal(L.blockWoche('2027-01-01', new Date(2027, 0, 8)), 2);
+});
+
+test('Zielgewicht: Start aus dem Plan, danach nach RPE', () => {
+  const u = { id: 'k', typ: 'Haupt', schritt: 2.5 };
+  const pz = { startgewicht: 170, wdh: 5, saetze: 3 };
+  const ziel = L.zielFuer(u, pz, L.phaseVon(1));
+  assert.deepEqual(ziel, { saetze: 4, wdh: 8, rpe: 7 });
+  assert.equal(L.zielGewicht({ uebung: u, planZeile: pz, training: [], ziel }).gewicht, 145);
+  const leicht = [1, 2, 3, 4].map((satz) => ({ uebungId: 'k', datum: '2027-01-04', satz, gewicht: 140, wdh: 8, zielWdh: 8, rpe: 6 }));
+  const schwer = leicht.map((t) => ({ ...t, rpe: 9.5 }));
+  assert.ok(L.zielGewicht({ uebung: u, planZeile: pz, training: leicht, ziel }).gewicht > 140, 'leicht → mehr Gewicht');
+  assert.ok(L.zielGewicht({ uebung: u, planZeile: pz, training: schwer, ziel }).gewicht < 140, 'sehr schwer → weniger');
+  const r = L.zielGewicht({ uebung: u, planZeile: pz, training: leicht, ziel });
+  assert.ok(r.gewicht <= 145, 'höchstens zwei Schritte pro Einheit');
+  assert.match(r.text, /Letztes Mal 4×8 mit 140 kg bei RPE 6/);
+});
+
+test('Zielgewicht: Übungen ohne Gewicht behalten Planwerte', () => {
+  const plank = { id: 'p', typ: 'Zusatz', schritt: 0 };
+  const ziel = L.zielFuer(plank, { saetze: 3, wdh: 45 }, L.phaseVon(1));
+  assert.equal(ziel.wdh, 45);
+  assert.equal(L.zielGewicht({ uebung: plank, planZeile: {}, training: [], ziel }).gewicht, null);
+});
+
+test('e1rm rechnet Wiederholungen im Tank ein', () => {
+  assert.equal(Math.round(L.e1rm(150, 3, 8)), 175);
+  assert.equal(Math.round(L.e1rm(100, 5)), 117);
+});
+
+test('laufenderBlock: der letzte begonnene, sonst der erste', () => {
+  const plan = [{ block: 1, start: '2027-01-01' }, { block: 2, start: '2027-03-26' }];
+  assert.equal(L.laufenderBlock(plan, new Date(2026, 11, 20)), 1);
+  assert.equal(L.laufenderBlock(plan, new Date(2027, 1, 1)), 1);
+  assert.equal(L.laufenderBlock(plan, new Date(2027, 3, 1)), 2);
+  assert.equal(L.laufenderBlock([], new Date()), 0);
+});
+
+test('baueBlock: Geräte-Filter lässt fehlende Geräte weg', () => {
+  const plan = L.baueBlock({
+    vorlage: [{ tag: 'A', name: 'T', slots: [{ gruppe: 'Beine', rotiert: true, saetze: 3, wdh: 10 }] }],
+    pool: UEBUNGEN,
+    training: [],
+    blockNr: 1,
+    start: new Date(2027, 0, 1),
+    geraete: ['Kurzhantel'],
+  });
+  assert.equal(plan[0].uebungId, 'split-kniebeuge');
+});
+
+test('Coach erkennt Stillstand und neuen Bestwert', () => {
+  const u = [{ id: 'b', name: 'Bankdrücken' }];
+  const flach = ['01', '02', '03', '04'].map((d, i) => ({ uebungId: 'b', datum: `2027-01-${d}`, gewicht: i === 0 ? 105 : 100, wdh: 5 }));
+  assert.match(L.coachHinweise(u, flach)[0], /steigt seit 3 Einheiten nicht/);
+  const hoch = ['01', '02'].map((d, i) => ({ uebungId: 'b', datum: `2027-01-${d}`, gewicht: 100 + i * 5, wdh: 5 }));
+  assert.match(L.coachHinweise(u, hoch)[0], /Neuer geschätzter Bestwert/);
+});

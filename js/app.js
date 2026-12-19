@@ -3,6 +3,10 @@ import * as store from './store.js';
 import { toast } from './ui.js';
 import * as heute from './views/heute.js';
 import * as fitness from './views/fitness.js';
+import * as training from './views/training.js';
+import * as pool from './views/pool.js';
+import * as fortschritt from './views/fortschritt.js';
+import * as essen from './views/essen.js';
 import * as haushalt from './views/haushalt.js';
 import * as einkauf from './views/einkauf.js';
 import * as orga from './views/orga.js';
@@ -11,8 +15,11 @@ import * as einstellungen from './views/einstellungen.js';
 const ROUTEN = {
   heute: heute.viewHeute,
   fitness: fitness.viewFitness,
-  uebungen: fitness.viewUebungen,
-  uebung: fitness.viewUebung,
+  training: training.viewTraining,
+  uebungen: pool.viewUebungen,
+  uebung: pool.viewUebung,
+  fortschritt: fortschritt.viewFortschritt,
+  essen: essen.viewEssen,
   haushalt: haushalt.viewHaushalt,
   einkauf: einkauf.viewEinkauf,
   orga: orga.viewOrga,
@@ -28,8 +35,10 @@ const NAV = [
   { id: 'orga', label: 'ORGA', farbe: '#60A5FA', tab: 'orga' },
 ];
 
-const AKTIONEN = Object.assign({}, fitness.aktionen, haushalt.aktionen, einkauf.aktionen, orga.aktionen, einstellungen.aktionen);
-const FORMULARE = Object.assign({}, fitness.formulare, haushalt.formulare, einkauf.formulare, orga.formulare, einstellungen.formulare);
+const FITNESS_MODULE = [fitness, training, pool, fortschritt, essen];
+const FITNESS_ROUTEN = new Set(['fitness', 'training', 'uebungen', 'uebung', 'fortschritt', 'essen']);
+const AKTIONEN = Object.assign({}, ...FITNESS_MODULE.map((m) => m.aktionen), haushalt.aktionen, einkauf.aktionen, orga.aktionen, einstellungen.aktionen);
+const FORMULARE = Object.assign({}, ...FITNESS_MODULE.map((m) => m.formulare), haushalt.formulare, einkauf.formulare, orga.formulare, einstellungen.formulare);
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
@@ -56,7 +65,7 @@ function zeichne() {
   view.dataset.route = schluessel;
   if (gleicheRoute) view.scrollTop = merke;
   else view.scrollTop = 0;
-  const tab = NAV.find((n) => n.id === r)?.tab || (r === 'uebungen' || r === 'uebung' ? 'fitness' : '');
+  const tab = FITNESS_ROUTEN.has(r) ? 'fitness' : NAV.find((n) => n.id === r)?.tab || '';
   zeichneNav(tab);
 }
 
@@ -99,6 +108,23 @@ document.addEventListener('submit', async (e) => {
 });
 
 window.addEventListener('hashchange', zeichne);
+
+// Uhren im Training (Dauer seit Start, Pause-Countdown) laufen ohne neues Zeichnen der Seite
+function zeit(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+setInterval(() => {
+  const jetzt = Date.now();
+  document.querySelectorAll('[data-uhr]').forEach((el) => {
+    if (el.dataset.uhr === 'seit') el.textContent = zeit(jetzt - Number(el.dataset.start));
+    if (el.dataset.uhr === 'pause') {
+      const rest = Number(el.dataset.bis) - jetzt;
+      el.textContent = rest > 0 ? `Pause ${zeit(rest)}` : Number(el.dataset.bis) ? 'Pause vorbei' : 'Pause –';
+      el.classList.toggle('laeuft', rest > 0);
+    }
+  });
+}, 1000);
 store.beobachten(zeichne);
 
 async function start() {
@@ -109,7 +135,7 @@ async function start() {
   }
   zeichne();
   try {
-    await fitness.uebungenAuffrischen();
+    await pool.uebungenAuffrischen();
   } catch (err) {
     toast(`Übungsfotos konnten nicht gespeichert werden: ${err.message}`, true);
   }

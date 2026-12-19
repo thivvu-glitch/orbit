@@ -82,14 +82,20 @@ export function kcal(met, kg, minuten) {
   return Math.round((Number(met) || 0) * (Number(kg) || 0) * ((Number(minuten) || 0) / 60));
 }
 
-// Geschätzte 1RM (Epley) pro Trainingstag, letzte 8 Einträge.
+// Geschätztes Maximum (Epley), ergänzt um die Wiederholungen im Tank (RIR = 10 − RPE), wenn ein RPE da ist.
+export function e1rm(gewicht, wdh, rpe) {
+  const g = Number(gewicht) || 0;
+  const w = Number(wdh) || 0;
+  const r = Number(rpe) > 0 ? Math.max(0, 10 - Number(rpe)) : 0;
+  return g * (1 + (w + r) / 30);
+}
+
+// Geschätzte 1RM pro Trainingstag, letzte 8 Einträge.
 export function serie(uebungId, training) {
   const pro = new Map();
   for (const t of training) {
     if (t.uebungId !== uebungId) continue;
-    const g = Number(t.gewicht) || 0;
-    const w = Number(t.wdh) || 0;
-    const e = g * (1 + w / 30);
+    const e = e1rm(t.gewicht, t.wdh, t.rpe);
     if (!pro.has(t.datum) || pro.get(t.datum) < e) pro.set(t.datum, e);
   }
   return [...pro.entries()]
@@ -122,7 +128,7 @@ export function blockEnde(plan, nr) {
 
 // Baut einen 3-Monats-Block. Feste Übungen bleiben, Slots mit "rotiert" nehmen
 // unter den passenden Zusatz-Übungen aus dem Pool die am längsten nicht trainierte.
-export function baueBlock({ vorlage, pool, training, blockNr, start }) {
+export function baueBlock({ vorlage, pool, training, blockNr, start, geraete = null }) {
   const zuletzt = new Map();
   for (const t of training) {
     const alt = zuletzt.get(t.uebungId);
@@ -136,6 +142,7 @@ export function baueBlock({ vorlage, pool, training, blockNr, start }) {
       if (slot.rotiert) {
         const kandidaten = pool
           .filter((u) => u.typ === 'Zusatz' && u.gruppe === slot.gruppe && !verwendet.has(u.id))
+          .filter((u) => !geraete || !geraete.length || geraete.includes(u.geraet))
           .sort((a, b) => (zuletzt.get(a.id) || '').localeCompare(zuletzt.get(b.id) || ''));
         uebungId = kandidaten[0] && kandidaten[0].id;
       }
@@ -221,4 +228,118 @@ export function ergaenzeUebungen(pool, startdaten) {
     if (Object.keys(patch).length) geaendert.push({ ...u, ...patch });
   }
   return geaendert;
+}
+
+
+// ---------- Block in 12 Wochen mit Phasen ----------
+export const PHASEN = [
+  { name: 'Aufbau', von: 1, bis: 4 },
+  { name: 'Kraft', von: 5, bis: 8 },
+  { name: 'Peak', von: 9, bis: 11 },
+  { name: 'Test', von: 12, bis: 99 },
+];
+export const BLOCK_WOCHEN = 12;
+
+// Ziel pro Phase: Sätze, Wiederholungen und RPE. Hauptübungen werden schwerer, Zusatzübungen bleiben im mittleren Bereich.
+const ZIELE = {
+  Haupt: { Aufbau: [4, 8, 7], Kraft: [4, 5, 8], Peak: [3, 3, 8.5], Test: [2, 2, 7] },
+  Zusatz: { Aufbau: [3, 10, 7], Kraft: [3, 8, 8], Peak: [3, 6, 8], Test: [2, 8, 6] },
+};
+
+export function blockWoche(start, jetzt = new Date()) {
+  if (!start) return 1;
+  const heute = new Date(jetzt);
+  heute.setHours(0, 0, 0, 0);
+  const tage = Math.floor((heute - parseIso(start)) / 864e5);
+  return Math.max(1, Math.floor(tage / 7) + 1);
+}
+
+export function phaseVon(woche) {
+  return PHASEN.find((p) => woche >= p.von && woche <= p.bis) || PHASEN[PHASEN.length - 1];
+}
+
+// Ziel für eine Planzeile in der aktuellen Phase. Übungen ohne Gewicht (Plank, Klimmzug) behalten die Werte aus dem Plan.
+export function zielFuer(uebung, planZeile, phase) {
+  const typ = uebung.typ === 'Haupt' ? 'Haupt' : 'Zusatz';
+  const [saetze, wdh, rpe] = ZIELE[typ][phase.name];
+  if (!(Number(uebung.schritt) > 0)) {
+    return { saetze: Number(planZeile.saetze) || saetze, wdh: Number(planZeile.wdh) || wdh, rpe };
+  }
+  return { saetze, wdh, rpe };
+}
+
+function runde(wert, schritt) {
+  const s = Math.max(1.25, Number(schritt) || 2.5);
+  return Math.round(wert / s) * s;
+}
+
+const zahlDe = (n) => String(n).replace('.', ',');
+
+// Gewicht für heute: aus dem geschätzten Maximum der letzten Einheit und dem Ziel (Wiederholungen und RPE).
+// War der letzte Satz leichter als geplant (tiefes RPE), steigt das Gewicht, war er schwerer, bleibt es oder sinkt.
+export function zielGewicht({ uebung, planZeile, training, ziel }) {
+  const schritt = Number(uebung.schritt) || 0;
+  if (!(schritt > 0)) return { gewicht: null, delta: 0, text: 'Ohne Zusatzgewicht.', letzte: null };
+  const saetze = training.filter((t) => t.uebungId === uebung.id && Number(t.gewicht) > 0);
+  const roh = (max) => max / (1 + (ziel.wdh + (10 - ziel.rpe)) / 30);
+
+  if (!saetze.length) {
+    const start = Number(planZeile.startgewicht) || 0;
+    if (!start) return { gewicht: null, delta: 0, text: 'Startgewicht selbst wählen. Danach rechnet der Coach.', letzte: null };
+    const g = runde(roh(e1rm(start, Number(planZeile.wdh) || 5, 0)), schritt);
+    return { gewicht: g, delta: 0, text: `Startwert aus deinem Plan geschätzt: ${zahlDe(g)} kg.`, letzte: null };
+  }
+
+  const datum = saetze.reduce((a, t) => (t.datum > a ? t.datum : a), '');
+  const letzte = saetze.filter((t) => t.datum === datum);
+  const max = Math.max(...letzte.map((t) => e1rm(t.gewicht, t.wdh, t.rpe)));
+  const lastG = Math.max(...letzte.map((t) => Number(t.gewicht) || 0));
+  const rpes = letzte.map((t) => Number(t.rpe)).filter((r) => r > 0);
+  const rpe = rpes.length ? Math.round((rpes.reduce((a, b) => a + b, 0) / rpes.length) * 2) / 2 : null;
+  const wdh = Math.min(...letzte.map((t) => Number(t.wdh) || 0));
+  const gleichesZiel = letzte.every((t) => Number(t.zielWdh) === ziel.wdh);
+
+  let g = runde(roh(max), schritt);
+  if (gleichesZiel) {
+    // gleiche Phase: pro Einheit höchstens zwei Schritte rauf oder runter
+    g = Math.min(lastG + 2 * schritt, Math.max(lastG - 2 * schritt, g));
+  }
+  const delta = Math.round((g - lastG) * 100) / 100;
+  const was = `Letztes Mal ${letzte.length}×${wdh} mit ${zahlDe(lastG)} kg${rpe ? ` bei RPE ${zahlDe(rpe)}` : ''}.`;
+  const heute = delta > 0 ? `Heute +${zahlDe(delta)} kg.` : delta < 0 ? `Heute ${zahlDe(delta)} kg.` : 'Heute gleiches Gewicht.';
+  const phase = gleichesZiel ? '' : ` Neue Phase: ${ziel.wdh} statt ${wdh} Wiederholungen.`;
+  return { gewicht: g, delta, text: `${was} ${heute}${phase}`, letzte: { gewicht: lastG, wdh, rpe, saetze: letzte.length, datum } };
+}
+
+// Hinweise des Coachs mit Begründung, aus den geschätzten Maxima der Hauptübungen.
+export function coachHinweise(hauptUebungen, training) {
+  const hinweise = [];
+  for (const u of hauptUebungen) {
+    const s = serie(u.id, training);
+    if (s.length >= 4) {
+      const letzte3 = s.slice(-3).map((x) => x.e1rm);
+      const davor = Math.max(...s.slice(0, -3).map((x) => x.e1rm));
+      if (Math.max(...letzte3) <= davor) {
+        hinweise.push(`${u.name} steigt seit 3 Einheiten nicht mehr. Im nächsten Block kommt eine Variante dazu.`);
+        continue;
+      }
+    }
+    if (s.length >= 2 && s[s.length - 1].e1rm > Math.max(...s.slice(0, -1).map((x) => x.e1rm))) {
+      hinweise.push(`Neuer geschätzter Bestwert in ${u.name}: ${s[s.length - 1].e1rm} kg. Die nächsten Gewichte passen sich an.`);
+    }
+  }
+  return hinweise;
+}
+
+// Der Block, der heute läuft: der letzte, der schon begonnen hat. Hat noch keiner begonnen, der erste.
+export function laufenderBlock(plan, jetzt = new Date()) {
+  const starts = new Map();
+  for (const p of plan) {
+    const nr = Number(p.block) || 0;
+    if (nr && !starts.has(nr)) starts.set(nr, p.start);
+  }
+  if (!starts.size) return 0;
+  const heute = iso(jetzt);
+  const begonnen = [...starts].filter(([, s]) => s && s <= heute).map(([nr]) => nr);
+  return begonnen.length ? Math.max(...begonnen) : Math.min(...starts.keys());
 }
