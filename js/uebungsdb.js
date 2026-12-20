@@ -73,7 +73,8 @@ export function ausDatenbank(e) {
     id: dbId2Id(e.id),
     name: e.name,
     gruppe: gruppeVon(e),
-    typ: cardio ? 'Ausdauer' : haupt ? 'Haupt' : 'Zusatz',
+    // Nur Kraft-Zusatzübungen kommen in den Plan. Dehnen, Plyometrie usw. sind im Pool, aber «Sonstiges».
+    typ: cardio ? 'Ausdauer' : haupt ? 'Haupt' : KRAFT_KATEGORIEN.includes(e.category) ? 'Zusatz' : 'Sonstiges',
     geraet: geraetDe(e.equipment),
     met: cardio ? 7 : isolation ? 3.5 : 5,
     schritt: cardio ? 0 : SCHRITT_VON_GERAET[e.equipment] ?? 0,
@@ -152,17 +153,15 @@ function bereit() {
   if (!aufbereitet) {
     const alle = (roh || []).map((e) => ({ e, u: ausDatenbank(e) }));
     aufbereitet = {
-      // Was im Pool steht und ausgewählt werden kann: Kraft und Ausdauer mit Foto
-      pool: alle
-        .filter(({ e, u }) => (KRAFT_KATEGORIEN.includes(e.category) || e.category === 'cardio') && u.gruppe && (e.images || []).length > 0)
-        .map(({ u }) => u),
-      // Alle Einträge, auch die, die nicht im Pool stehen (für Übungen im Plan)
+      // Alle Übungen der Datenbank. Im Plan landen nur die mit Typ «Zusatz» oder «Haupt»/«Ausdauer».
+      pool: alle.map(({ u }) => u),
       nachId: new Map(alle.map(({ u }) => [u.id, u])),
     };
   }
   return aufbereitet;
 }
 
+// Alle Übungen der Datenbank, für den Pool
 export function datenbankPool() {
   return bereit().pool;
 }

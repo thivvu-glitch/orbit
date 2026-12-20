@@ -49,13 +49,15 @@ test('Suche: jedes Wort muss am Wortanfang stehen, und die Muskelgruppe filtert'
   assert.equal(suche(pool, 'zzz').length, 0);
 });
 
-test('Pool: Dehnen und Übungen ohne Foto gehören nicht dazu, sind aber nachschlagbar', () => {
+test('Pool: alle Übungen der Datenbank, auch Dehnen; nur Kraft-Zusatzübungen werden Zusatz', () => {
   datenbankSetzen(FIXTURE);
-  const ids = datenbankPool().map((u) => u.dbId);
-  assert.ok(!ids.includes('Hamstring_Stretch'));
-  assert.ok(datenbankUebung(dbId2Id('Hamstring_Stretch')), 'Nachschlagen klappt trotzdem');
-  assert.ok(ids.includes('Barbell_Squat'));
-  assert.ok(datenbankPool().every((u) => u.bild && u.gruppe), 'alle mit Foto und Gruppe');
+  const pool = datenbankPool();
+  assert.equal(pool.length, FIXTURE.length, 'alle Einträge sind im Pool');
+  const dehnen = pool.find((u) => u.dbId === 'Hamstring_Stretch');
+  assert.equal(dehnen.typ, 'Sonstiges');
+  assert.ok(datenbankUebung(dbId2Id('Hamstring_Stretch')), 'Nachschlagen klappt auch so');
+  assert.equal(pool.find((u) => u.dbId === 'Barbell_Squat').typ, 'Haupt');
+  assert.equal(pool.find((u) => u.dbId === 'Triceps_Pushdown').typ, 'Zusatz');
 });
 
 test('Blockbau: fixe Übungen aus der Vorlage, jeder Zusatz-Slot aus der Datenbank', () => {

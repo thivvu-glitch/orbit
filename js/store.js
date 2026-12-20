@@ -3,7 +3,7 @@ import { seedState } from './seed.js';
 
 export const COLLECTIONS = [
   'uebungen', 'plan', 'training', 'einheiten', 'essen',
-  'haushalt', 'ausmisten', 'einkauf', 'termine', 'aufgaben', 'gyms',
+  'haushalt', 'ausmisten', 'einkauf', 'termine', 'aufgaben', 'gyms', 'koerper',
 ];
 
 const EINSTELLUNGEN_KEY = 'alltag.einstellungen';
@@ -138,4 +138,14 @@ export function zuruecksetzen() {
   state = seedState();
   lokalSpeichern();
   aktualisieren();
+}
+
+// Entfernt alle Zeilen, auf die passt() zutrifft, und speichert items an ihrer Stelle.
+export async function ersetzeViele(coll, passt, items) {
+  const weg = alle(coll).filter(passt);
+  const ids = new Set(weg.map((x) => x.id));
+  state[coll] = alle(coll).filter((x) => !ids.has(x.id));
+  lokalSpeichern();
+  if (istRemote() && weg.length) await Promise.all(weg.map((x) => anfrage('delete', { collection: coll, id: x.id })));
+  return speichernViele(coll, items);
 }

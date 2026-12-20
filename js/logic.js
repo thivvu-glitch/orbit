@@ -337,3 +337,99 @@ export function laufenderBlock(plan, jetzt = new Date()) {
   const begonnen = [...starts].filter(([, s]) => s && s <= heute).map(([nr]) => nr);
   return begonnen.length ? Math.max(...begonnen) : Math.min(...starts.keys());
 }
+
+// ---------- Coach-Fragen: Schwächen und Trainingszeit ----------
+
+// Jede Schwäche bekommt eine Zusatzübung am Trainingstag, zu dem die Muskelgruppe passt.
+// Ausdauer ist schon mit dem festen Laufen-Slot abgedeckt.
+export const SCHWAECHE_TAG = { Beine: 'A', Brust: 'B', Rücken: 'B', Schulter: 'B', Arme: 'C', Core: 'C' };
+
+// Bei kurzen Einheiten (bis 45 Min.) kommt nur die erste Schwäche dazu.
+export function vorlageMitSchwaechen(vorlage, schwaechen = [], minuten = 60) {
+  const gewollt = schwaechen.filter((g) => SCHWAECHE_TAG[g]);
+  const erlaubt = Number(minuten) <= 45 ? gewollt.slice(0, 1) : gewollt;
+  return vorlage.map((tag) => {
+    const zusatz = erlaubt
+      .filter((g) => SCHWAECHE_TAG[g] === tag.tag)
+      .map((g) => ({ gruppe: g, rotiert: true, saetze: 3, wdh: 10, start: 0 }));
+    return zusatz.length ? { ...tag, slots: [...tag.slots, ...zusatz] } : tag;
+  });
+}
+
+// ---------- Körperwerte und Kalorien-Automatik ----------
+
+export const KALORIEN_MIN = 1500;
+export const KALORIEN_STANDARD = 2600;
+export const KALORIEN_SCHRITT = 150;
+
+function tageZwischen(a, b) {
+  return Math.round((parseIso(b) - parseIso(a)) / 86400000);
+}
+
+const zahlText = (n, stellen = 2) => Number(n).toFixed(stellen).replace('.', ',');
+
+// Veränderung von Gewicht und Bauchumfang in den letzten drei Wochen, pro Woche gerechnet.
+export function koerperTrend(koerper, jetzt = new Date()) {
+  const heute = iso(jetzt);
+  const rahmen = koerper
+    .filter((k) => Number(k.kg) > 0 && k.datum <= heute && tageZwischen(k.datum, heute) <= 21)
+    .sort((a, b) => a.datum.localeCompare(b.datum));
+  if (rahmen.length < 2) return null;
+  const erste = rahmen[0];
+  const letzte = rahmen[rahmen.length - 1];
+  const wochen = tageZwischen(erste.datum, letzte.datum) / 7;
+  if (wochen <= 0) return null;
+  const mitBauch = rahmen.filter((k) => Number(k.bauch) > 0);
+  let bauchProWoche = null;
+  if (mitBauch.length >= 2) {
+    const eb = mitBauch[0];
+    const lb = mitBauch[mitBauch.length - 1];
+    const w = tageZwischen(eb.datum, lb.datum) / 7;
+    if (w > 0) bauchProWoche = (Number(lb.bauch) - Number(eb.bauch)) / w;
+  }
+  return {
+    anzahl: rahmen.length,
+    wochen,
+    kg: Number(letzte.kg),
+    kgDiff: Number(letzte.kg) - Number(erste.kg),
+    prozentProWoche: ((Number(letzte.kg) - Number(erste.kg)) / Number(erste.kg)) * 100 / wochen,
+    bauchProWoche,
+    letzteBauch: mitBauch.length ? Number(mitBauch[mitBauch.length - 1].bauch) : null,
+  };
+}
+
+// Schlägt ein neues Kalorienziel vor, wenn beim Abnehmen das Gewicht stillsteht
+// (oder zu schnell fällt). Gibt null zurück, wenn nichts zu tun ist.
+// Die Automatik ist in den Einstellungen abschaltbar.
+export function kalorienCheck({ koerper, einst, jetzt = new Date() }) {
+  if (einst.autoKalorien === 'aus') return null;
+  if (einst.kalorienDatum && tageZwischen(einst.kalorienDatum, iso(jetzt)) < 14) return null;
+  const trend = koerperTrend(koerper, jetzt);
+  if (!trend || trend.anzahl < 3 || trend.wochen < 2) return null;
+  const zielGewicht = Number(einst.zielGewicht) || 0;
+  const zielBauch = Number(einst.zielBauch) || 0;
+  const abnehmen = (zielGewicht && trend.kg > zielGewicht) || (zielBauch && trend.letzteBauch > zielBauch);
+  const ziel = Number(einst.kcalZiel) || KALORIEN_STANDARD;
+  if (!abnehmen || !ziel) return null;
+  const bauchSinkt = trend.bauchProWoche !== null && trend.bauchProWoche <= -0.5;
+  const wochenText = `${Math.round(trend.wochen)} ${Math.round(trend.wochen) === 1 ? 'Woche' : 'Wochen'}`;
+  if (trend.prozentProWoche > -0.25 && !bauchSinkt) {
+    const neu = Math.max(KALORIEN_MIN, ziel - KALORIEN_SCHRITT);
+    return {
+      neu,
+      alt: ziel,
+      untergrenze: neu === ziel,
+      grund: `In ${wochenText} ist das Gewicht kaum gesunken (${zahlText(trend.prozentProWoche)} % pro Woche).`,
+    };
+  }
+  if (trend.prozentProWoche < -1) {
+    return {
+      neu: ziel + KALORIEN_SCHRITT,
+      alt: ziel,
+      untergrenze: false,
+      grund: `Das Gewicht fällt zu schnell (${zahlText(trend.prozentProWoche)} % pro Woche). Mehr Essen schützt Muskeln.`,
+    };
+  }
+  return null;
+}
+

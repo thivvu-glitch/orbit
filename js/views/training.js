@@ -111,7 +111,7 @@ export function viewTraining() {
   if (s.tauschen) {
     const imTraining = new Set(s.zeilen.map((x) => x.uebungId));
     const alternativen = pool()
-      .filter((x) => x.id !== u.id && !imTraining.has(x.id) && x.gruppe === u.gruppe && x.typ !== 'Ausdauer' && hatGeraet(x, gym))
+      .filter((x) => x.id !== u.id && !imTraining.has(x.id) && x.gruppe === u.gruppe && (x.typ === 'Zusatz' || x.typ === 'Haupt') && x.bild && hatGeraet(x, gym))
       .slice(0, 6);
     tausch = `<section class="card">
       <span class="label">Tauschen gegen · gleiche Muskelgruppe, im ${esc(gym.name)} möglich</span>

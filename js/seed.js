@@ -90,6 +90,7 @@ export function seedState() {
     training: [],
     einheiten: [],
     essen: [],
+    koerper: [],
     haushalt: [
       ...HAUSHALT_WOCHE.map((name, i) => ({ id: `hw${i + 1}`, bereich: 'woche', name, letzte: '' })),
       ...HAUSHALT_MONAT.map((name, i) => ({ id: `hm${i + 1}`, bereich: 'monat', name, letzte: '' })),

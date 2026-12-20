@@ -1,7 +1,7 @@
 // Fitness · Fortschritt: Block in 12 Wochen, geschätzte Bestwerte, Hinweise des Coachs, letzte Einheiten.
 import * as store from '../store.js';
-import { serie, coachHinweise, parseIso, addTage, baueBlock, aktuellerBlock, PHASEN, BLOCK_WOCHEN } from '../logic.js';
-import { VORLAGE } from '../seed.js';
+import { serie, coachHinweise, parseIso, addTage, aktuellerBlock, PHASEN, BLOCK_WOCHEN, iso, koerperTrend, kalorienCheck, KALORIEN_MIN } from '../logic.js';
+import { zeilenFuerBlock } from '../plan.js';
 import { kopf, esc, leer, toast } from '../ui.js';
 import { FARBE, pool, hauptUebungen, blockInfo, aktiverGym, gymGeraete, fitnessNav } from './fit.js';
 
@@ -93,11 +93,55 @@ export function viewFortschritt() {
         ? einheiten.map((e) => `<div class="row"><span class="mono">${esc(e.datum)}</span><span class="grow">Tag ${esc(e.tag)} · ${esc(e.minuten)} min</span><span class="mono">~${esc(e.kcal)} kcal</span></div>`).join('')
         : leer('Noch keine Einheiten.')}
     </section>
+    ${koerperKarte()}
     <section class="card">
       <span class="label">Nächster Block</span>
       <p class="hint">Block ${esc(block)} läuft bis ${ende ? ende.toLocaleDateString('de-CH') : '–'}. Der nächste Block tauscht die wechselnden Übungen gegen die am längsten nicht trainierten aus dem Pool, passend zu den Geräten im ${esc(aktiverGym().name)}.</p>
       <button class="btn ghost" type="button" data-action="neuer-block">Nächsten Block bauen</button>
     </section>`;
+}
+
+function kommaZahl(n, stellen = 1) {
+  return Number(n).toFixed(stellen).replace('.', ',');
+}
+
+function mitVorzeichen(n, stellen) {
+  return `${n > 0 ? '+' : ''}${kommaZahl(n, stellen)}`;
+}
+
+// Gewicht und Bauchumfang: eintragen, Trend, Kalorien-Automatik
+function koerperKarte() {
+  const einst = store.getEinstellungen();
+  const werte = store.alle('koerper');
+  const neueste = [...werte].sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 5);
+  const trend = koerperTrend(werte);
+  const ziele = [
+    einst.zielGewicht ? `${kommaZahl(einst.zielGewicht)} kg` : '',
+    einst.zielBauch ? `Bauch ${kommaZahl(einst.zielBauch)} cm` : '',
+  ].filter(Boolean).join(' · ');
+  const trendText = trend
+    ? `In ${kommaZahl(trend.wochen)} Wochen ${mitVorzeichen(trend.kgDiff, 1)} kg, das sind ${mitVorzeichen(trend.prozentProWoche, 2)} % pro Woche.${trend.bauchProWoche !== null ? ` Bauch ${mitVorzeichen(trend.bauchProWoche, 1)} cm pro Woche.` : ''}`
+    : 'Nach zwei Einträgen über mindestens eine Woche siehst du hier den Trend.';
+  const letzte = einst.kalorienLetzte;
+  const automatik = `Kalorien-Automatik ${einst.autoKalorien === 'aus' ? 'aus' : 'an'}.${ziele ? '' : ' Ohne Ziel passiert nichts.'}${letzte ? ` Zuletzt am ${letzte.datum}: ${letzte.alt} → ${letzte.neu} kcal. ${letzte.grund}` : ''}`;
+  return `<section class="card">
+    <span class="label">Körper · Gewicht und Bauch</span>
+    <p class="hint">${ziele ? `Ziel: ${esc(ziele)}` : 'Ziele setzt du unter Einstellungen.'}</p>
+    <p>${esc(trendText)}</p>
+    <form class="koerper-form" data-form="koerper">
+      <div class="grid2">
+        <label class="field">Datum<input name="datum" type="date" value="${iso()}"></label>
+        <label class="field">Gewicht kg<input name="kg" type="number" inputmode="decimal" step="0.1" required></label>
+      </div>
+      <label class="field">Bauchumfang cm, optional<input name="bauch" type="number" inputmode="decimal" step="0.5"></label>
+      <button class="btn" type="submit">Eintragen</button>
+    </form>
+    <p class="hint">${esc(automatik)}</p>
+    ${einst.kalorienHinweis ? `<p class="hint akzent">${esc(einst.kalorienHinweis)}</p>` : ''}
+    ${neueste.length
+      ? neueste.map((k) => `<div class="row"><span class="mono">${esc(k.datum)}</span><span class="grow">${kommaZahl(k.kg)} kg${Number(k.bauch) ? ` · Bauch ${kommaZahl(k.bauch)} cm` : ''}</span></div>`).join('')
+      : leer('Noch keine Werte.')}
+  </section>`;
 }
 
 export const aktionen = {
@@ -113,17 +157,41 @@ export const aktionen = {
     if (!block || !start) throw new Error('Kein bestehender Block gefunden');
     if (!confirm(`Block ${block + 1} jetzt bauen? Er beginnt nach Block ${block}.`)) return;
     const neuStart = addTage(parseIso(start), BLOCK_WOCHEN * 7);
-    const zeilen = baueBlock({
-      vorlage: VORLAGE,
-      pool: pool(),
-      training: store.alle('training'),
-      blockNr: block + 1,
-      start: neuStart,
-      geraete: gymGeraete(aktiverGym()),
-    });
+    const zeilen = zeilenFuerBlock({ blockNr: block + 1, start: neuStart, geraete: gymGeraete(aktiverGym()) });
     await store.speichernViele('plan', zeilen);
     toast(`Block ${block + 1} gebaut, ab ${neuStart.toLocaleDateString('de-CH')}`);
   },
 };
 
-export const formulare = {};
+export const formulare = {
+  async koerper(form) {
+    const f = new FormData(form);
+    const zahl = (wert) => Number(String(wert ?? '').replace(',', '.')) || 0;
+    const kg = zahl(f.get('kg'));
+    if (kg < 30 || kg > 300) throw new Error('Bitte ein Gewicht zwischen 30 und 300 kg eingeben');
+    const datum = String(f.get('datum') || iso());
+    const bauch = zahl(f.get('bauch'));
+    const vorhanden = store.alle('koerper').find((k) => k.datum === datum);
+    await store.speichern('koerper', { ...(vorhanden ? { id: vorhanden.id } : {}), datum, kg, bauch });
+    store.setEinstellungen({ kg });
+
+    // Kalorien-Automatik: nur wenn an, mit Ziel, und höchstens alle 14 Tage
+    const vorschlag = kalorienCheck({ koerper: store.alle('koerper'), einst: store.getEinstellungen() });
+    if (!vorschlag) {
+      toast('Eingetragen');
+      return;
+    }
+    if (vorschlag.neu === vorschlag.alt) {
+      store.setEinstellungen({ kalorienHinweis: `Das Kalorienziel steht auf dem Minimum von ${KALORIEN_MIN} kcal. Prüfe Training und Schritte.` });
+      toast('Eingetragen. Das Kalorienziel steht am Minimum.');
+      return;
+    }
+    store.setEinstellungen({
+      kcalZiel: vorschlag.neu,
+      kalorienDatum: iso(),
+      kalorienHinweis: '',
+      kalorienLetzte: { datum: iso(), alt: vorschlag.alt, neu: vorschlag.neu, grund: vorschlag.grund },
+    });
+    toast(`Kalorienziel jetzt ${vorschlag.neu} kcal`);
+  },
+};

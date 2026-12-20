@@ -103,3 +103,47 @@ test('Keine doppelten Aktionsnamen zwischen den Modulen', () => {
   const doppelt = namen.filter((n, i) => namen.indexOf(n) !== i);
   assert.deepEqual(doppelt, []);
 });
+
+// Körper und Coach: die echten Formular-Handler mit gespeicherten Werten
+const L = await import('../js/logic.js');
+const plan = await import('../js/plan.js');
+class FakeFormData {
+  constructor(form) { this.werte = form.werte; }
+  get(k) { const v = this.werte[k]; return v === undefined ? null : Array.isArray(v) ? v[0] : v; }
+  getAll(k) { const v = this.werte[k]; return v === undefined ? [] : Array.isArray(v) ? v : [v]; }
+}
+const vor = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return L.iso(d); };
+
+test('Körper: stehendes Gewicht senkt das Kalorienziel, Automatik aus lässt es', async () => {
+  globalThis.FormData = FakeFormData;
+  globalThis.document = { getElementById: () => ({ classList: { add() {}, remove() {} }, dataset: {}, textContent: '' }) };
+  store.setEinstellungen({ zielGewicht: 80, kcalZiel: 2600, autoKalorien: 'an', kalorienLetzte: null, kalorienDatum: '' });
+  await store.speichern('koerper', { datum: vor(14), kg: 84, bauch: 0 });
+  await store.speichern('koerper', { datum: vor(7), kg: 83.95, bauch: 0 });
+  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '' } });
+  const e = store.getEinstellungen();
+  assert.equal(e.kcalZiel, 2450);
+  assert.equal(e.kalorienLetzte.alt, 2600);
+  assert.equal(e.kalorienLetzte.neu, 2450);
+  assert.equal(e.kg, 83.9, 'Körpergewicht für die Schätzung ist aktuell');
+
+  // Gleicher Tag: der Eintrag wird ersetzt, nicht doppelt angelegt
+  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '89' } });
+  assert.equal(store.alle('koerper').filter((k) => k.datum === vor(0)).length, 1);
+
+  // Automatik aus: nichts ändert sich
+  store.setEinstellungen({ autoKalorien: 'aus', kcalZiel: 2600, kalorienLetzte: null, kalorienDatum: '' });
+  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '' } });
+  assert.equal(store.getEinstellungen().kcalZiel, 2600);
+});
+
+test('Coach-Antworten: Schwächen und Zeit landen in den Einstellungen und im Plan', async () => {
+  await einstellungen.formulare.ziele({ werte: { zielGewicht: '80', zielBauch: '', autoKalorien: 'an', schwaeche: ['Beine', 'Core'], minuten: '60' } });
+  const e = store.getEinstellungen();
+  assert.deepEqual(e.schwaechen, ['Beine', 'Core']);
+  assert.equal(e.minuten, 60);
+  const v = plan.coachVorlage();
+  assert.equal(v[0].slots.length, 4, 'Tag A: Beine-Schwäche als zusätzlicher Slot');
+  assert.equal(v[2].slots.length, 4, 'Tag C: Core-Schwäche als zusätzlicher Slot');
+  assert.equal(v[1].slots.length, 3, 'Tag B unverändert');
+});

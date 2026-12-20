@@ -1,12 +1,11 @@
 // Übungs-Pool: alle Übungen aus der Datenbank, eigene Übungen, Suche und Detailansicht.
 import * as store from '../store.js';
-import { MUSKELGRUPPEN, TYPEN, ALTE_UEBUNGEN, VORLAGE } from '../seed.js';
+import { MUSKELGRUPPEN, TYPEN, ALTE_UEBUNGEN } from '../seed.js';
 import { ladeDatenbank, datenbankPool, dbId2Id, DB_BASIS, DB_QUELLE } from '../uebungsdb.js';
-import { baueBlock } from '../logic.js';
+import { zeilenFuerBlock, BLOCK_START } from '../plan.js';
 import { kopf, esc, leer, toast } from '../ui.js';
 import { FARBE, pool, uebungNachId, blockInfo, aktiverGym, hatGeraet, fitnessNav, vorschau } from './fit.js';
 
-const BLOCK_START = new Date(2027, 0, 1);
 const ANZEIGE = 60;
 
 // Zustand nur im Speicher: Filter im Pool
@@ -175,13 +174,7 @@ export async function aufbereiten() {
 
   // 2. Ersten Block bauen, wenn noch keiner da ist
   if (!store.alle('plan').length) {
-    const zeilen = baueBlock({
-      vorlage: VORLAGE,
-      pool: pool(),
-      training: store.alle('training'),
-      blockNr: 1,
-      start: BLOCK_START,
-    });
+    const zeilen = zeilenFuerBlock({ blockNr: 1, start: BLOCK_START });
     if (zeilen.length) await store.speichernViele('plan', zeilen);
   }
   return true;

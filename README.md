@@ -95,3 +95,11 @@ npm test
 ```
 
 Benötigt Node 20 oder neuer. Es gibt keine weiteren Abhängigkeiten.
+
+## Ziele, Körperwerte und Coach-Fragen
+
+- **Körper** (Fortschritt): Gewicht und Bauchumfang eintragen. Der Trend zeigt die letzten drei Wochen, pro Woche gerechnet. Das eingetragene Gewicht wird auch für die Kalorien-Schätzung genutzt.
+- **Ziele** (Einstellungen): Zielgewicht und Ziel-Bauchumfang. Ohne Ziel passiert bei der Kalorien-Automatik nichts.
+- **Kalorien-Automatik**: Sinkt das Gewicht beim Abnehmen weniger als 0,25 % pro Woche, sinkt das Kalorienziel um 150 kcal, höchstens alle 14 Tage und nicht unter 1500 kcal. Fällt das Gewicht schneller als 1 % pro Woche, steigt das Ziel um 150 kcal. Ausschalten unter Einstellungen → „Kalorien automatisch anpassen: Aus“.
+- **Coach-Fragen** (Einstellungen): Schwächen (Muskelgruppen) und Zeit pro Einheit. Jede Schwäche bekommt eine Zusatzübung am passenden Trainingstag: Beine → A, Brust, Rücken, Schulter → B, Arme, Core → C. Bei bis 45 Min. kommt nur die erste Schwäche dazu. Solange noch nichts trainiert ist, wird der erste Block sofort neu gebaut, sonst gelten die Antworten ab dem nächsten Block.
+- **Pool**: zeigt alle Übungen der Datenbank, auch Dehnen und Übungen ohne Foto. In den Plan kommen nur Kraft-Zusatzübungen mit Foto.
