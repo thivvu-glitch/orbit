@@ -1,15 +1,16 @@
-// Übungs-Pool: eigene Übungen mit Fotos, Suche, Übungen aus der Datenbank holen, Detailansicht.
+// Übungs-Pool: alle Übungen aus der Datenbank, eigene Übungen, Suche und Detailansicht.
 import * as store from '../store.js';
-import { ergaenzeUebungen } from '../logic.js';
-import { MUSKELGRUPPEN, TYPEN, UEBUNGEN } from '../seed.js';
-import { ladeDatenbank, suche, ausDatenbank, bildUrl, geraetDe, muskelnDe, gruppeVon, DB_QUELLE } from '../uebungsdb.js';
-import { kopf, esc, slot, leer, toast } from '../ui.js';
-import { FARBE, pool, blockInfo, aktiverGym, hatGeraet, fitnessNav, vorschau } from './fit.js';
+import { MUSKELGRUPPEN, TYPEN, ALTE_UEBUNGEN, VORLAGE } from '../seed.js';
+import { ladeDatenbank, datenbankPool, dbId2Id, DB_BASIS, DB_QUELLE } from '../uebungsdb.js';
+import { baueBlock } from '../logic.js';
+import { kopf, esc, leer, toast } from '../ui.js';
+import { FARBE, pool, uebungNachId, blockInfo, aktiverGym, hatGeraet, fitnessNav, vorschau } from './fit.js';
 
-// Zustand nur im Speicher: Filter im Pool und Suche in der Datenbank
+const BLOCK_START = new Date(2027, 0, 1);
+const ANZEIGE = 60;
+
+// Zustand nur im Speicher: Filter im Pool
 const filter = { text: '', gruppe: '' };
-const db = { status: '', text: '', gruppe: '', treffer: [], fehler: '' };
-const SEED_IDS = new Set(UEBUNGEN.map((u) => u.id));
 
 function passt(u) {
   if (filter.gruppe && u.gruppe !== filter.gruppe) return false;
@@ -18,48 +19,35 @@ function passt(u) {
   return woerter.every((w) => heu.includes(w));
 }
 
-function dbKarte() {
-  const imPool = new Set(pool().map((u) => u.dbId).filter(Boolean));
-  let inhalt = '';
-  if (db.status === 'laedt') inhalt = leer('Lade die Übungsdatenbank …');
-  else if (db.status === 'fehler') inhalt = leer(`Datenbank nicht erreichbar: ${db.fehler}`);
-  else if (db.status === 'ok' && !db.treffer.length) inhalt = leer('Nichts gefunden. Versuch ein anderes englisches Wort, z. B. squat, curl oder row.');
-  else if (db.status === 'ok') {
-    inhalt = db.treffer
-      .map((e) => `<div class="row">
-          ${slot(bildUrl(e.id, 0), FARBE, e.name[0])}
-          <div class="grow"><b>${esc(e.name)}</b><div class="hint">${esc(gruppeVon(e))} · ${esc(geraetDe(e.equipment))} · ${esc(muskelnDe(e.primaryMuscles))}</div></div>
-          ${imPool.has(e.id)
-            ? '<span class="tag-mini">im Pool</span>'
-            : `<button class="icon add" type="button" data-action="db-add" data-id="${esc(e.id)}" aria-label="${esc(e.name)} zum Pool hinzufügen">+</button>`}
-        </div>`)
-      .join('');
-  }
-  return `<form class="card" data-form="db-suche">
-    <span class="label">Aus der Übungsdatenbank holen · über 800 Übungen mit Fotos</span>
-    <div class="grid2">
-      <label class="field">Suche (englisch)<input name="text" value="${esc(db.text)}" placeholder="z. B. squat, row, press"></label>
-      <label class="field">Muskelgruppe<select name="gruppe"><option value="">Alle</option>${MUSKELGRUPPEN.map((g) => `<option ${g === db.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-    </div>
-    <button class="btn ghost" type="submit">In der Datenbank suchen</button>
-    ${inhalt}
-  </form>`;
+function slug(text) {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function liste(text) {
+  return String(text || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
 }
 
 export function viewUebungen() {
   const alle = pool();
   const gym = aktiverGym();
   const imPlan = new Set(blockInfo().blockPlan.map((p) => p.uebungId));
-  const eigene = alle.filter((u) => !u.dbId && !SEED_IDS.has(u.id)).length;
-  const liste = [...alle].filter(passt).sort((a, b) => Number(imPlan.has(b.id)) - Number(imPlan.has(a.id)) || a.name.localeCompare(b.name));
+  const treffer = alle
+    .filter(passt)
+    .sort((a, b) => Number(imPlan.has(b.id)) - Number(imPlan.has(a.id)) || a.name.localeCompare(b.name));
   const chips = ['', ...MUSKELGRUPPEN]
     .map((g) => `<button type="button" class="chip ${filter.gruppe === g ? 'on' : ''}" data-action="pool-gruppe" data-val="${esc(g)}">${esc(g || 'Alle')}</button>`)
     .join('');
-  const karten = liste
+  const karten = treffer
+    .slice(0, ANZEIGE)
     .map((u) => {
       const tags = [
         imPlan.has(u.id) ? '<span class="pill">Im Plan</span>' : '',
-        !u.dbId && !SEED_IDS.has(u.id) ? '<span class="pill">Eigen</span>' : '',
+        !u.dbId ? '<span class="pill">Eigen</span>' : '',
         !hatGeraet(u, gym) ? '<span class="pill grau">Gerät fehlt</span>' : '',
       ].join('');
       return `<a class="uebung-karte" href="#/uebung/${esc(u.id)}">
@@ -69,15 +57,21 @@ export function viewUebungen() {
       </a>`;
     })
     .join('');
-  return `${kopf('Übungspool', 'Übungen', `${alle.length} im Pool · ${eigene} eigene · Geräte: ${gym.name}`, FARBE)}
+  const mehr = treffer.length > ANZEIGE
+    ? `<p class="hint">Noch ${treffer.length - ANZEIGE} passende. Such nach einem Namen, um sie einzugrenzen.</p>`
+    : '';
+  const leerText = alle.length
+    ? 'Keine Übung passt zu deiner Suche. Suche auf Englisch, z. B. squat, row oder press.'
+    : 'Die Übungsdatenbank ist noch nicht geladen. Bitte einmal mit Netz öffnen.';
+  return `${kopf('Übungspool', 'Übungen', `${alle.length} verfügbar · Geräte: ${gym.name}`, FARBE)}
     ${fitnessNav('uebungen')}
     <form class="suche" data-form="pool-filter">
       <label class="label" for="pool-suche">Suchen</label>
-      <div class="suchfeld"><span aria-hidden="true">⌕</span><input id="pool-suche" name="text" type="search" value="${esc(filter.text)}" placeholder="Übung, Muskel oder Gerät" enterkeyhint="search"></div>
+      <div class="suchfeld"><span aria-hidden="true">⌕</span><input id="pool-suche" name="text" type="search" value="${esc(filter.text)}" placeholder="squat, row, press oder Muskel" enterkeyhint="search"></div>
     </form>
     <div class="chips" style="--c:${FARBE}">${chips}</div>
-    ${karten || `<section class="card">${leer('Keine Übung passt zu deiner Suche. Unten kannst du in der Datenbank suchen.')}</section>`}
-    ${dbKarte()}
+    ${karten ? `<div class="stack">${karten}</div>` : `<section class="card">${leer(leerText)}</section>`}
+    ${mehr}
     <details class="card">
       <summary class="label">＋ Eigene Übung erfassen</summary>
       <form data-form="uebung-neu" class="stack">
@@ -95,12 +89,8 @@ export function viewUebungen() {
     </details>`;
 }
 
-function liste(text) {
-  return String(text || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
-}
-
 export function viewUebung(id) {
-  const u = pool().find((x) => x.id === id);
+  const u = uebungNachId(id);
   if (!u) {
     return `${kopf('Fitness · Übung', 'Nicht gefunden', '', FARBE)}
       ${fitnessNav('uebungen')}
@@ -122,42 +112,79 @@ export function viewUebung(id) {
     : leer('Keine Anleitung hinterlegt.');
   const sprache = u.sprache === 'en' ? leer('Anleitung auf Englisch aus der Datenbank.') : '';
   const quelle = u.dbId
-    ? `<p class="hint">Fotos und Anleitung: <a href="${DB_QUELLE}" target="_blank" rel="noopener">Free Exercise DB</a> (gemeinfrei).</p>`
+    ? `<p class="hint">Name, Fotos und Anleitung: <a href="${DB_QUELLE}" target="_blank" rel="noopener">Free Exercise DB</a> (gemeinfrei).</p>`
     : '';
+  const bearbeiten = u.dbId
+    ? `<form class="card" data-form="uebung-bild">
+        <span class="label">Eigenes Foto</span>
+        <input type="hidden" name="id" value="${esc(u.id)}">
+        <label class="field">Bild-Link (leer lassen = Foto aus der Datenbank)<input name="bild" value="${esc(u.bild && !u.bild.startsWith(DB_BASIS) ? u.bild : '')}" placeholder="assets/uebungen/name.jpg"></label>
+        <button class="btn ghost" type="submit">Speichern</button>
+      </form>`
+    : `<form class="card" data-form="uebung-bearbeiten">
+        <span class="label">Bearbeiten</span>
+        <input type="hidden" name="id" value="${esc(u.id)}">
+        <label class="field">Name<input name="name" required value="${esc(u.name)}"></label>
+        <div class="grid2">
+          <label class="field">Muskelgruppe<select name="gruppe">${MUSKELGRUPPEN.map((g) => `<option ${g === u.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+          <label class="field">Typ<select name="typ">${TYPEN.map((t) => `<option ${t === u.typ ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        </div>
+        <label class="field">Eigenes Foto (Link)<input name="bild" value="${esc(u.bild)}"></label>
+        <button class="btn ghost" type="submit">Speichern</button>
+        <p class="hint">Der Coach nimmt beim nächsten Block Übungen vom Typ «Zusatz», passend zur Muskelgruppe.</p>
+      </form>
+      <button class="link-btn danger" type="button" data-action="uebung-del" data-id="${esc(u.id)}">Aus dem Pool entfernen</button>`;
   return `${kopf('Übung · aus dem Pool', u.name, `${u.geraet} · ${u.gruppe} · ${u.typ}`, FARBE)}
     ${fitnessNav('uebungen')}
     ${fotos}
     ${chips.length ? `<section class="card"><span class="label">Muskeln · Hauptmuskel orange</span><div class="chips" style="--c:${FARBE}">${chips.join('')}</div></section>` : ''}
     <section class="card"><span class="label">So geht's</span>${anleitung}${sprache}${quelle}</section>
-    <form class="card" data-form="uebung-bearbeiten">
-      <span class="label">Bearbeiten</span>
-      <input type="hidden" name="id" value="${esc(u.id)}">
-      <label class="field">Name<input name="name" required value="${esc(u.name)}"></label>
-      <div class="grid2">
-        <label class="field">Muskelgruppe<select name="gruppe">${MUSKELGRUPPEN.map((g) => `<option ${g === u.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-        <label class="field">Typ<select name="typ">${TYPEN.map((t) => `<option ${t === u.typ ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      </div>
-      <label class="field">Eigenes Foto (Link)<input name="bild" value="${esc(u.bild)}"></label>
-      <button class="btn ghost" type="submit">Speichern</button>
-      <p class="hint">Der Coach nimmt beim nächsten Block Übungen vom Typ «Zusatz», passend zur Muskelgruppe.</p>
-    </form>
-    <button class="link-btn danger" type="button" data-action="uebung-del" data-id="${esc(u.id)}">Aus dem Pool entfernen</button>`;
+    ${bearbeiten}`;
 }
 
-// Beim Start: ältere Pool-Einträge um Fotos und Anleitung aus den Startdaten ergänzen.
-export async function uebungenAuffrischen() {
-  const zeilen = ergaenzeUebungen(pool(), UEBUNGEN);
-  if (zeilen.length) await store.speichernViele('uebungen', zeilen);
-  return zeilen.length;
+// Beim Start: Datenbank laden (oder den Zwischenspeicher nehmen), Einträge aus früheren Versionen
+// umstellen und, falls noch kein Plan da ist, den ersten Block bauen.
+export async function datenVorbereiten() {
+  await ladeDatenbank();
+  return aufbereiten();
 }
 
-function slug(text) {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+// Umstellen und Planbauen, wenn die Datenbank schon geladen ist (auch für Tests).
+export async function aufbereiten() {
+  // 1. Alte Startübungen: Id auf die Datenbank umstellen, Daten aus der Datenbank nicht mehr speichern
+  const umbenennen = new Map(
+    Object.entries(ALTE_UEBUNGEN).map(([alt, dbId]) => [alt, dbId ? dbId2Id(dbId) : null])
+  );
+  for (const u of store.alle('uebungen')) {
+    if (u.dbId) {
+      const neu = dbId2Id(u.dbId);
+      const eigenesBild = u.bild && !u.bild.startsWith(DB_BASIS) ? u.bild : '';
+      if (eigenesBild) await store.speichern('uebungen', { id: neu, dbId: u.dbId, bild: eigenesBild, bild2: '' });
+      if (!eigenesBild || u.id !== neu) await store.entfernen('uebungen', u.id);
+    } else if (umbenennen.has(u.id) && !umbenennen.get(u.id)) {
+      await store.entfernen('uebungen', u.id);
+    }
+  }
+  for (const coll of ['plan', 'training']) {
+    const zeilen = store
+      .alle(coll)
+      .filter((r) => umbenennen.get(r.uebungId))
+      .map((r) => ({ ...r, uebungId: umbenennen.get(r.uebungId) }));
+    if (zeilen.length) await store.speichernViele(coll, zeilen);
+  }
+
+  // 2. Ersten Block bauen, wenn noch keiner da ist
+  if (!store.alle('plan').length) {
+    const zeilen = baueBlock({
+      vorlage: VORLAGE,
+      pool: pool(),
+      training: store.alle('training'),
+      blockNr: 1,
+      start: BLOCK_START,
+    });
+    if (zeilen.length) await store.speichernViele('plan', zeilen);
+  }
+  return true;
 }
 
 export const aktionen = {
@@ -167,24 +194,12 @@ export const aktionen = {
   },
 
   async 'uebung-del'(el) {
-    const u = pool().find((x) => x.id === el.dataset.id);
+    const u = store.alle('uebungen').find((x) => x.id === el.dataset.id && !x.dbId);
     if (!u) return;
     if (blockInfo().blockPlan.some((p) => p.uebungId === u.id) && !confirm(`${u.name} ist im aktuellen Plan. Trotzdem entfernen?`)) return;
     await store.entfernen('uebungen', u.id);
     location.hash = '#/uebungen';
     toast('Übung entfernt');
-  },
-
-  async 'db-add'(el) {
-    const alle = await ladeDatenbank();
-    const e = alle.find((x) => x.id === el.dataset.id);
-    if (!e) throw new Error('Übung nicht mehr in der Datenbank');
-    if (pool().some((u) => u.dbId === e.id)) {
-      toast('Schon im Pool');
-      return;
-    }
-    await store.speichern('uebungen', ausDatenbank(e));
-    toast(`${e.name} ist im Pool. Den Namen kannst du in der Übung ändern.`);
   },
 };
 
@@ -194,26 +209,24 @@ export const formulare = {
     store.aktualisieren();
   },
 
-  async 'db-suche'(form) {
+  // Bei Datenbank-Übungen ändert man nur das Foto. Leer lassen = Foto aus der Datenbank.
+  async 'uebung-bild'(form) {
     const f = new FormData(form);
-    db.text = String(f.get('text') || '').trim();
-    db.gruppe = String(f.get('gruppe') || '');
-    db.status = 'laedt';
-    store.aktualisieren();
-    try {
-      const alle = await ladeDatenbank();
-      db.treffer = suche(alle, db.text, db.gruppe, 20);
-      db.status = 'ok';
-    } catch (err) {
-      db.status = 'fehler';
-      db.fehler = err.message;
+    const id = String(f.get('id'));
+    const u = uebungNachId(id);
+    if (!u || !u.dbId) throw new Error('Übung nicht gefunden');
+    const bild = String(f.get('bild') || '').trim();
+    if (bild) {
+      await store.speichern('uebungen', { id, dbId: u.dbId, bild, bild2: '' });
+    } else {
+      await store.entfernen('uebungen', id);
     }
-    store.aktualisieren();
+    toast('Foto gespeichert');
   },
 
   async 'uebung-bearbeiten'(form) {
     const f = new FormData(form);
-    const u = pool().find((x) => x.id === f.get('id'));
+    const u = store.alle('uebungen').find((x) => x.id === f.get('id') && !x.dbId);
     if (!u) throw new Error('Übung nicht gefunden');
     const name = String(f.get('name') || '').trim();
     if (!name) throw new Error('Bitte einen Namen eintragen');

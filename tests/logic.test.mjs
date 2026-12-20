@@ -3,7 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
-import { seedState, UEBUNGEN } from '../js/seed.js';
+import { datenbankSetzen, datenbankPool, dbId2Id } from '../js/uebungsdb.js';
+import { FIXTURE } from './datenbank-fixture.mjs';
+
+datenbankSetzen(FIXTURE);
 
 // Donnerstag, 17. Dezember 2026 (lokale Zeit)
 const JETZT = new Date(2026, 11, 17);
@@ -82,35 +85,32 @@ test('naechsteTag: rotiert durch A, B, C, D', () => {
 });
 
 test('baueBlock: feste Übungen bleiben, Rotation nimmt die am längsten nicht trainierte', () => {
-  const seed = seedState();
-  // Beinpresse nie trainiert → wird zuerst gewählt, danach hip-thrust (ältestes Datum)
+  // Leg Press nie trainiert → wird zuerst gewählt; danach Hip Thrust (ältestes Datum unter den Übrigen)
   const training = [
-    { uebungId: 'rum-kreuzheben', datum: '2026-12-01' },
-    { uebungId: 'split-kniebeuge', datum: '2026-12-10' },
-    { uebungId: 'hip-thrust', datum: '2026-11-01' },
+    { uebungId: dbId2Id('Romanian_Deadlift'), datum: '2026-12-01' },
+    { uebungId: dbId2Id('Split_Squat_with_Dumbbells'), datum: '2026-12-10' },
+    { uebungId: dbId2Id('Barbell_Hip_Thrust'), datum: '2026-11-01' },
   ];
   const plan = L.baueBlock({
     vorlage: [
       {
         tag: 'A', name: 'Test',
         slots: [
-          { uebung: 'kniebeuge', saetze: 3, wdh: 5 },
+          { db: 'Barbell_Squat', saetze: 3, wdh: 5 },
+          { gruppe: 'Beine', rotiert: true, saetze: 3, wdh: 10 },
           { gruppe: 'Beine', rotiert: true, saetze: 3, wdh: 10 },
         ],
       },
     ],
-    pool: UEBUNGEN,
+    pool: datenbankPool(),
     training,
     blockNr: 2,
     start: new Date(2027, 3, 1),
   });
-  assert.equal(plan[0].uebungId, 'kniebeuge');
-  assert.equal(plan[1].uebungId, 'beinpresse');
+  assert.equal(plan[0].uebungId, dbId2Id('Barbell_Squat'));
+  assert.equal(plan[1].uebungId, dbId2Id('Leg_Press'));
+  assert.equal(plan[2].uebungId, dbId2Id('Barbell_Hip_Thrust'));
   assert.equal(plan[1].id, 'b2-A-2');
-
-  // Im Startplan dürfen keine Übungen doppelt vorkommen
-  const ids = seed.plan.map((p) => p.uebungId);
-  assert.equal(new Set(ids).size, ids.length);
 });
 
 test('blockEnde: drei Monate nach Blockstart', () => {
@@ -148,7 +148,7 @@ const store = await import('../js/store.js');
 
 test('store: lokal starten, speichern, löschen', async () => {
   await store.init();
-  assert.equal(store.alle('uebungen').length, UEBUNGEN.length);
+  assert.equal(store.alle('uebungen').length, 0, 'Übungen kommen aus der Datenbank, nicht aus dem Speicher');
 
   const gespeichert = await store.speichern('einkauf', { titel: 'Milch', erledigt: false });
   assert.ok(gespeichert.id, 'bekommt eine id');
@@ -175,8 +175,7 @@ test('store: mit Sheets-URL wird Liste geholt und Anfrage im richtigen Format ge
   assert.equal(gesendet[0].body.collection, 'uebungen');
   assert.equal(gesendet[0].opts.headers['Content-Type'], 'text/plain;charset=utf-8', 'kein CORS-Preflight');
   // Leere Tabellen werden mit Startdaten gefüllt
-  assert.ok(gesendet.some((g) => g.body.action === 'upsert' && g.body.collection === 'uebungen'));
-  assert.equal(store.alle('uebungen').length, UEBUNGEN.length);
+  assert.equal(store.alle('uebungen').length, 0);
 });
 
 
@@ -227,13 +226,13 @@ test('laufenderBlock: der letzte begonnene, sonst der erste', () => {
 test('baueBlock: Geräte-Filter lässt fehlende Geräte weg', () => {
   const plan = L.baueBlock({
     vorlage: [{ tag: 'A', name: 'T', slots: [{ gruppe: 'Beine', rotiert: true, saetze: 3, wdh: 10 }] }],
-    pool: UEBUNGEN,
+    pool: datenbankPool(),
     training: [],
     blockNr: 1,
     start: new Date(2027, 0, 1),
     geraete: ['Kurzhantel'],
   });
-  assert.equal(plan[0].uebungId, 'split-kniebeuge');
+  assert.equal(plan[0].uebungId, dbId2Id('Split_Squat_with_Dumbbells'));
 });
 
 test('Coach erkennt Stillstand und neuen Bestwert', () => {

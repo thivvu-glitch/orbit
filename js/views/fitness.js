@@ -95,7 +95,7 @@ export function viewFitness() {
     <div class="chips" style="--c:${FARBE}">${tagChips}</div>
     <section class="card">
       <div class="kv"><span class="label">Tag ${esc(tag || '–')} · ${esc(tagName)}</span><span class="label akzent">${zeilen.length} Übungen · ~${minuten} min</span></div>
-      ${rows || leer('Für diesen Tag gibt es noch keine Übungen.')}
+      ${rows || leer(blockPlan.length ? 'Für diesen Tag gibt es noch keine Übungen.' : 'Noch kein Plan. Öffne Orbit einmal mit Netz, dann wird er aus der Übungsdatenbank gebaut.')}
     </section>
     <section class="card coach" style="--c:${FARBE}">
       <span class="label">Coach · Vorschlag</span>

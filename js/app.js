@@ -133,12 +133,12 @@ async function start() {
   } catch (err) {
     toast(`Google Sheets nicht erreichbar, lokale Kopie wird genutzt: ${err.message}`, true);
   }
-  zeichne();
   try {
-    await pool.uebungenAuffrischen();
+    await pool.datenVorbereiten();
   } catch (err) {
-    toast(`Übungsfotos konnten nicht gespeichert werden: ${err.message}`, true);
+    toast(err.message, true);
   }
+  zeichne();
 }
 
 start();

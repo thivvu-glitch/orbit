@@ -7,7 +7,7 @@ Orbit ist deine persönliche Web-App für Fitness, Haushalt, Einkauf und Organis
 - `index.html`, `css/style.css`: Oberfläche (dunkles Design, Neon-Akzente, 3D-Elemente)
 - `js/app.js`: Routing, Navigation, Ereignisse
 - `js/logic.js`: Rechenlogik ohne Oberfläche (Vorschläge, Blockbau, Kalender-Datei)
-- `js/seed.js`: Startdaten (Übungen, Trainingsvorlage, Haushalt-Aufgaben)
+- `js/seed.js`: Startdaten (Trainingsvorlage, Hauptübungen, Gym, Haushalt-Aufgaben)
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
 - `js/views/`: eine Datei pro Bereich (heute, haushalt, einkauf, orga, einstellungen) und für Fitness: `fitness.js` (Heute), `training.js`, `pool.js`, `fortschritt.js`, `essen.js`, gemeinsame Teile in `fit.js`
 - `js/uebungsdb.js`: Anbindung an die freie Übungsdatenbank (Fotos, Anleitungen)
@@ -39,14 +39,16 @@ Die Tabellen-Tabs (`uebungen`, `plan`, `training`, …) entstehen beim ersten Sp
 
 Ohne Verbindung läuft die App komplett lokal im Browser. Daten bleiben dann auf dem Gerät.
 
-### 3. Übungen, Fotos und Anleitungen
+### 3. Übungen aus der Datenbank
 
-Die Übungen im Pool haben Fotos und eine Schritt-für-Schritt-Anleitung aus der [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (gemeinfrei, über 800 Übungen). Die Fotos werden per Link von GitHub geladen.
+Alle Übungen kommen aus der [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (gemeinfrei, rund 900 Einträge mit Namen, Fotos und Anleitung auf Englisch). Die App hat keine eigene Übungsliste. Beim Start lädt sie die Datenbank von GitHub und speichert sie im Browser. Danach funktioniert die App auch ohne Netz. Beim allerersten Start braucht es einmal eine Verbindung.
 
 - **Übung ansehen:** Im Training oder im Pool auf den Namen tippen. Die Detailansicht zeigt Start- und Endposition, die Muskeln und die Anleitung.
-- **Neue Übung holen:** Im Übungs-Pool oben unter „Aus der Übungsdatenbank holen“ ein englisches Wort suchen (z. B. `squat`, `row`, `curl`) und mit **+** hinzufügen. Name, Muskelgruppe und Typ lassen sich danach in der Übung ändern.
-- **Coach:** Beim nächsten Block nimmt der Plan für die wechselnden Plätze Übungen vom Typ „Zusatz“ aus der passenden Muskelgruppe, und zwar die am längsten nicht trainierte. Neu geholte Übungen kommen so automatisch dran.
-- **Eigenes Foto:** In der Übung unter „Eigenes Foto (Link)“ einen Bild-Link eintragen, zum Beispiel `assets/uebungen/kniebeuge.jpg` für ein Bild in diesem Ordner.
+- **Suchen:** Im Pool ein englisches Wort eingeben (z. B. `squat`, `row`, `curl`). Die Muskelgruppen-Filter funktionieren mit den deutschen Namen.
+- **Feste Übungen:** Die drei Hauptübungen (Kniebeuge, Bankdrücken, Kreuzheben) stehen im Plan fest, weil ihr Bestwert verfolgt wird. Plank und Laufen bleiben ebenfalls fest. Alles andere wechselt.
+- **Coach:** Beim nächsten Block nimmt der Plan für die wechselnden Plätze eine Übung aus der passenden Muskelgruppe, und zwar die am längsten nicht trainierte. Gängige Geräte (Langhantel, Kurzhantel, Kabelzug) kommen zuerst.
+- **Eigenes Foto:** In einer Datenbank-Übung unter „Eigenes Foto (Link)“ einen Bild-Link eintragen, zum Beispiel `assets/uebungen/kniebeuge.jpg`. Leer lassen, dann kommt das Foto wieder aus der Datenbank.
+- **Eigene Übung:** Im Pool unter „Eigene Übung erfassen“. Sie bleibt im Speicher der App und wird nicht aus der Datenbank geholt.
 
 ### 4. Lokal ausprobieren
 
@@ -84,7 +86,7 @@ Das Protein-Ziel stellst du in den Einstellungen ein.
 - **Gewicht:** Aus dem letzten Training rechnet der Coach den geschätzten Bestwert (Gewicht × (1 + (Wiederholungen + Reserve) / 30), Reserve = 10 − RPE). Daraus folgt das Gewicht für die Ziel-Wiederholungen und das Ziel-RPE von heute, gerundet auf den Schritt der Übung. In derselben Phase ändert es sich höchstens um zwei Schritte pro Training. Keine KI, nur Regeln.
 - **Hinweise:** Steigt eine Hauptübung über drei Trainings nicht, schlägt der Coach eine Änderung vor. Einen neuen Bestwert meldet er auch.
 - **Kalorien:** grobe Schätzung nach MET-Formel (MET × Körpergewicht × Stunden). Das ist eine Faustregel, kein Messwert.
-- **Plan:** Alle drei Monate entsteht ein neuer Block aus der Vorlage in `js/seed.js`. Die Slots mit „rotiert“ nehmen die Zusatzübung aus dem Pool, die am längsten nicht trainiert wurde und die im gewählten Gym möglich ist.
+- **Plan:** Alle drei Monate entsteht ein neuer Block aus der Vorlage in `js/seed.js`. Die Slots mit „rotiert“ nehmen eine Zusatzübung aus der Datenbank, die am längsten nicht trainiert wurde und die im gewählten Gym möglich ist.
 
 ## Tests
 

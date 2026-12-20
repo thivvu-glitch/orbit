@@ -10,6 +10,10 @@ globalThis.localStorage = {
   removeItem: (k) => speicher.delete(k),
 };
 
+const { datenbankSetzen, dbId2Id } = await import('../js/uebungsdb.js');
+const { FIXTURE } = await import('./datenbank-fixture.mjs');
+datenbankSetzen(FIXTURE);
+
 const store = await import('../js/store.js');
 const heute = await import('../js/views/heute.js');
 const fitness = await import('../js/views/fitness.js');
@@ -23,6 +27,7 @@ const orga = await import('../js/views/orga.js');
 const einstellungen = await import('../js/views/einstellungen.js');
 
 await store.init();
+await (await import('../js/views/pool.js')).aufbereiten();
 
 const ansichten = {
   viewHeute: heute.viewHeute,
@@ -35,7 +40,7 @@ const ansichten = {
     return html;
   },
   viewUebungen: pool.viewUebungen,
-  viewUebung: () => pool.viewUebung('kniebeuge'),
+  viewUebung: () => pool.viewUebung(dbId2Id('Barbell_Squat')),
   viewUebungFehlt: () => pool.viewUebung('gibt-es-nicht'),
   viewFortschritt: fortschritt.viewFortschritt,
   viewEssen: essen.viewEssen,
@@ -85,7 +90,7 @@ test('Aktionsnamen im HTML haben einen Handler (Event-Delegation)', () => {
 test('Training: neue Einheit hat Ziele der Phase und vorgeschlagene Gewichte', () => {
   const s = training.neueSitzung('A');
   assert.equal(s.tag, 'A');
-  const kb = s.zeilen.find((z) => z.uebungId === 'kniebeuge');
+  const kb = s.zeilen.find((z) => z.uebungId === dbId2Id('Barbell_Squat'));
   assert.ok(kb, 'Kniebeuge ist in Tag A');
   assert.equal(kb.saetze.length, kb.ziel.saetze);
   assert.ok(Number(kb.saetze[0].kg) > 0, 'Startgewicht vorgeschlagen');

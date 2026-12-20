@@ -3,7 +3,7 @@ import * as store from '../store.js';
 import { serie, coachHinweise, parseIso, addTage, baueBlock, aktuellerBlock, PHASEN, BLOCK_WOCHEN } from '../logic.js';
 import { VORLAGE } from '../seed.js';
 import { kopf, esc, leer, toast } from '../ui.js';
-import { FARBE, pool, blockInfo, aktiverGym, gymGeraete, fitnessNav } from './fit.js';
+import { FARBE, pool, hauptUebungen, blockInfo, aktiverGym, gymGeraete, fitnessNav } from './fit.js';
 
 let gewaehlt = '';
 
@@ -51,7 +51,7 @@ function kurve(werte) {
 export function viewFortschritt() {
   const { block, woche, phase, start } = blockInfo();
   const training = store.alle('training');
-  const haupt = pool().filter((u) => u.typ === 'Haupt');
+  const haupt = hauptUebungen();
   const auswahl = haupt.find((u) => u.id === gewaehlt) || haupt[0];
   const s = auswahl ? serie(auswahl.id, training) : [];
 

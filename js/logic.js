@@ -126,6 +126,11 @@ export function blockEnde(plan, nr) {
   return p ? addMonate(parseIso(p.start), 3) : null;
 }
 
+const LEVEL_RANG = { beginner: 0, intermediate: 1, expert: 2 };
+// Bevorzugte Geräte bei der Auswahl: gängige Freihantel- und Kabelübungen zuerst, «Sonstiges» zuletzt
+const GERAET_RANG = ['Langhantel', 'Kurzhantel', 'Kabelzug', 'Maschine', 'Kettlebell', 'Körpergewicht', 'SZ-Stange', 'Band'];
+const geraetRang = (g) => (GERAET_RANG.indexOf(g) + 1 || GERAET_RANG.length + 1);
+
 // Baut einen 3-Monats-Block. Feste Übungen bleiben, Slots mit "rotiert" nehmen
 // unter den passenden Zusatz-Übungen aus dem Pool die am längsten nicht trainierte.
 export function baueBlock({ vorlage, pool, training, blockNr, start, geraete = null }) {
@@ -138,13 +143,23 @@ export function baueBlock({ vorlage, pool, training, blockNr, start, geraete = n
   const zeilen = [];
   vorlage.forEach((tag, ti) => {
     tag.slots.forEach((slot, si) => {
-      let uebungId = slot.uebung;
-      if (slot.rotiert) {
+      let uebungId = null;
+      if (slot.db) {
+        const fest = pool.find((u) => u.dbId === slot.db);
+        uebungId = fest ? fest.id : null;
+      } else if (slot.rotiert) {
+        // Zuerst die, die am längsten nicht dran waren; dann gängige Geräte; dann die leichteren; dann alphabetisch
         const kandidaten = pool
-          .filter((u) => u.typ === 'Zusatz' && u.gruppe === slot.gruppe && !verwendet.has(u.id))
+          .filter((u) => u.typ === 'Zusatz' && u.gruppe === slot.gruppe && u.bild && !verwendet.has(u.id))
           .filter((u) => !geraete || !geraete.length || geraete.includes(u.geraet))
-          .sort((a, b) => (zuletzt.get(a.id) || '').localeCompare(zuletzt.get(b.id) || ''));
-        uebungId = kandidaten[0] && kandidaten[0].id;
+          .sort(
+            (a, b) =>
+              (zuletzt.get(a.id) || '').localeCompare(zuletzt.get(b.id) || '') ||
+              geraetRang(a.geraet) - geraetRang(b.geraet) ||
+              (LEVEL_RANG[a.level] ?? 3) - (LEVEL_RANG[b.level] ?? 3) ||
+              a.name.localeCompare(b.name)
+          );
+        uebungId = kandidaten[0] ? kandidaten[0].id : null;
       }
       if (!uebungId) return;
       verwendet.add(uebungId);
@@ -209,27 +224,6 @@ export function ics(termine, aufgaben) {
 export function zahl(n, stellen = 1) {
   return Number(n || 0).toLocaleString('de-CH', { maximumFractionDigits: stellen });
 }
-
-// Ergänzt Übungen im Pool um Fotos, Muskeln und Anleitung aus den Startdaten,
-// wenn diese Felder noch leer sind. Eigene Einträge (z. B. ein eigenes Foto) bleiben unberührt.
-const ERGAENZ_FELDER = ['dbId', 'bild', 'bild2', 'muskeln', 'muskeln2', 'anleitung', 'sprache'];
-
-export function ergaenzeUebungen(pool, startdaten) {
-  const nachId = new Map(startdaten.map((u) => [u.id, u]));
-  const geaendert = [];
-  for (const u of pool) {
-    const s = nachId.get(u.id);
-    if (!s) continue;
-    const patch = {};
-    for (const f of ERGAENZ_FELDER) {
-      const leer = u[f] === undefined || u[f] === null || u[f] === '';
-      if (leer && s[f]) patch[f] = s[f];
-    }
-    if (Object.keys(patch).length) geaendert.push({ ...u, ...patch });
-  }
-  return geaendert;
-}
-
 
 // ---------- Block in 12 Wochen mit Phasen ----------
 export const PHASEN = [
