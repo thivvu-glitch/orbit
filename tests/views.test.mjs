@@ -1,149 +1,183 @@
-// Smoke-Test: jede Ansicht rendert mit Startdaten ohne Laufzeitfehler und ohne "undefined"/"NaN" im HTML.
-// Läuft ohne Browser, weil die Views nur HTML-Text zurückgeben.
+// Durchlauf durch alle Ansichten ohne Browser: Plan bauen, Übung hinzufügen, Training, Speichern, Statistik.
+// Die Views geben HTML-Text zurück; geprüft wird auf Laufzeitfehler, "undefined"/"NaN" und die gespeicherten Daten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const speicher = new Map();
-globalThis.localStorage = {
-  getItem: (k) => (speicher.has(k) ? speicher.get(k) : null),
-  setItem: (k, v) => speicher.set(k, String(v)),
-  removeItem: (k) => speicher.delete(k),
-};
+globalThis.localStorage = { getItem: (k) => (speicher.has(k) ? speicher.get(k) : null), setItem: (k, v) => speicher.set(k, String(v)), removeItem: (k) => speicher.delete(k) };
+globalThis.location = { hash: '' };
+globalThis.confirm = () => true;
+globalThis.document = { getElementById: () => ({ classList: { add() {}, remove() {} }, dataset: {}, textContent: '' }) };
+class FakeFormData {
+  constructor(form) { this.werte = form.werte; }
+  get(k) { return this.werte[k] ?? null; }
+  getAll(k) { const v = this.werte[k]; return v === undefined ? [] : [].concat(v); }
+  entries() { return Object.entries(this.werte)[Symbol.iterator](); }
+}
+globalThis.FormData = FakeFormData;
 
-const { datenbankSetzen, dbId2Id } = await import('../js/uebungsdb.js');
-const { FIXTURE } = await import('./datenbank-fixture.mjs');
-datenbankSetzen(FIXTURE);
-
+const daten = JSON.parse(readFileSync(new URL('../data/uebungen.json', import.meta.url)));
+const db = await import('../js/uebungsdb.js');
+db.uebungenSetzen(daten);
 const store = await import('../js/store.js');
-const heute = await import('../js/views/heute.js');
+const plan = await import('../js/plan.js');
 const fitness = await import('../js/views/fitness.js');
+const planView = await import('../js/views/plan.js');
 const training = await import('../js/views/training.js');
 const pool = await import('../js/views/pool.js');
 const fortschritt = await import('../js/views/fortschritt.js');
 const essen = await import('../js/views/essen.js');
-const haushalt = await import('../js/views/haushalt.js');
-const einkauf = await import('../js/views/einkauf.js');
-const orga = await import('../js/views/orga.js');
 const einstellungen = await import('../js/views/einstellungen.js');
+const MODULE = [fitness, planView, training, pool, fortschritt, essen, einstellungen];
 
 await store.init();
-await (await import('../js/views/pool.js')).aufbereiten();
 
-const ansichten = {
-  viewHeute: heute.viewHeute,
-  viewFitness: fitness.viewFitness,
-  viewTrainingLeer: training.viewTraining,
-  viewTrainingLaeuft: () => {
-    localStorage.setItem('orbit.sitzung', JSON.stringify(training.neueSitzung('A')));
-    const html = training.viewTraining();
-    localStorage.removeItem('orbit.sitzung');
-    return html;
-  },
-  viewUebungen: pool.viewUebungen,
-  viewUebung: () => pool.viewUebung(dbId2Id('Barbell_Squat')),
-  viewUebungFehlt: () => pool.viewUebung('gibt-es-nicht'),
-  viewFortschritt: fortschritt.viewFortschritt,
-  viewEssen: essen.viewEssen,
-  viewHaushalt: haushalt.viewHaushalt,
-  viewEinkauf: einkauf.viewEinkauf,
-  viewOrga: orga.viewOrga,
-  viewEinstellungen: einstellungen.viewEinstellungen,
-};
-
-for (const [name, fn] of Object.entries(ansichten)) {
-  test(`${name} rendert mit Startdaten`, () => {
-    const html = fn();
-    assert.equal(typeof html, 'string');
-    assert.ok(html.length > 100, 'nicht leer');
-    assert.doesNotMatch(html, /undefined|NaN/, 'keine kaputten Werte im HTML');
-  });
+function sauber(html, name) {
+  assert.equal(typeof html, 'string', name);
+  assert.ok(!/undefined|NaN|\[object Object\]/.test(html), `${name} enthält undefined/NaN: ${html.match(/.{40}(undefined|NaN|\[object Object\]).{40}/)?.[0]}`);
 }
 
-test('Aktionen und Formulare sind pro Modul exportiert', () => {
-  for (const mod of [fitness, training, pool, fortschritt, essen, haushalt, einkauf, orga, einstellungen]) {
-    assert.equal(typeof mod.aktionen, 'object');
-    assert.equal(typeof mod.formulare, 'object');
-  }
+test('Leerer Start: alle Ansichten rendern', () => {
+  sauber(fitness.viewTraining(), 'training');
+  sauber(pool.viewUebungen(), 'uebungen');
+  sauber(pool.viewUebung('ek0042'), 'uebung');
+  sauber(pool.viewUebung('gibtsnicht'), 'uebung fehlt');
+  sauber(fortschritt.viewVerlauf(), 'verlauf');
+  sauber(training.viewEinheit(), 'einheit leer');
+  sauber(planView.viewPlan('gibtsnicht'), 'plan fehlt');
+  sauber(essen.viewEssen(), 'essen');
+  sauber(einstellungen.viewEinstellungen(), 'einstellungen');
+  assert.match(fitness.viewTraining(), /PLAN MIT GRUNDÜBUNGEN/);
 });
 
-test('Aktionsnamen im HTML haben einen Handler (Event-Delegation)', () => {
-  const aktionen = {
-    ...fitness.aktionen, ...training.aktionen, ...pool.aktionen, ...fortschritt.aktionen, ...essen.aktionen,
-    ...haushalt.aktionen, ...einkauf.aktionen,
-    ...orga.aktionen, ...einstellungen.aktionen,
-  };
-  const formulare = {
-    ...fitness.formulare, ...training.formulare, ...pool.formulare, ...fortschritt.formulare, ...essen.formulare,
-    ...haushalt.formulare, ...einkauf.formulare,
-    ...orga.formulare, ...einstellungen.formulare,
-  };
-  const alleHtml = Object.values(ansichten).map((fn) => fn()).join('\n');
-  const genutzt = [...alleHtml.matchAll(/data-(?:action|change)="([^"]+)"/g)].map((m) => m[1]);
-  const formGenutzt = [...alleHtml.matchAll(/data-form="([^"]+)"/g)].map((m) => m[1]);
-  const fehlend = [...new Set(genutzt)].filter((a) => !aktionen[a]);
-  const fehlendeFormulare = [...new Set(formGenutzt)].filter((f) => !formulare[f]);
-  assert.deepEqual(fehlend, [], 'fehlende Aktionen');
-  assert.deepEqual(fehlendeFormulare, [], 'fehlende Formulare');
+test('Plan mit Grundübungen anlegen und bearbeiten', async () => {
+  await fitness.aktionen['plan-starter']();
+  const [p] = plan.plaene();
+  assert.equal(p.name, 'Grundübungen');
+  assert.deepEqual(plan.zeilenVon(p.id).map((z) => z.uebungId), ['ek0042', 'ek0122', 'ek0099']);
+  assert.equal(location.hash, `#/plan/${p.id}`);
+  sauber(planView.viewPlan(p.id), 'plan');
+
+  const [erste, zweite] = plan.zeilenVon(p.id);
+  await planView.aktionen['zeile-aendern']({ dataset: { id: erste.id, feld: 'saetze', delta: '1' } });
+  await planView.aktionen['zeile-runter']({ dataset: { id: erste.id } });
+  const neu = plan.zeilenVon(p.id);
+  assert.equal(neu[0].id, zweite.id);
+  assert.equal(neu[1].saetze, 4);
+  await planView.aktionen['plan-name']({ dataset: { id: p.id }, value: 'Kraft' });
+  assert.equal(plan.planVon(p.id).name, 'Kraft');
+  await planView.aktionen['zeile-offen']({ dataset: { id: erste.id } });
+  sauber(planView.viewPlan(p.id), 'plan offen');
+  assert.match(planView.viewPlan(p.id), /SÄTZE/);
 });
 
+test('Übung aus dem Pool hinzufügen: im Plan-Kontext und über die Detailseite', async () => {
+  const [p] = plan.plaene();
+  const html = pool.viewUebungen(p.id);
+  sauber(html, 'pool kontext');
+  assert.match(html, /HINZUFÜGEN ZU/);
+  await pool.aktionen['pool-plus']({ dataset: { id: 'ek0025' } });
+  assert.ok(plan.zeilenVon(p.id).some((z) => z.uebungId === 'ek0025'));
+  assert.match(pool.viewUebungen(p.id), /IM PLAN/);
 
-test('Training: neue Einheit hat Ziele der Phase und vorgeschlagene Gewichte', () => {
-  const s = training.neueSitzung('A');
-  assert.equal(s.tag, 'A');
-  const kb = s.zeilen.find((z) => z.uebungId === dbId2Id('Barbell_Squat'));
-  assert.ok(kb, 'Kniebeuge ist in Tag A');
-  assert.equal(kb.saetze.length, kb.ziel.saetze);
-  assert.ok(Number(kb.saetze[0].kg) > 0, 'Startgewicht vorgeschlagen');
-  assert.ok(kb.text.length > 10);
+  sauber(pool.viewUebung('ek0087'), 'detail');
+  await pool.formulare['uebung-hinzu']({ werte: { uebungId: 'ek0087', planId: 'neu', saetze: '4', wdh: '6' } });
+  const neuerPlan = plan.plaene().find((x) => x.id !== p.id);
+  assert.ok(neuerPlan, 'neuer Plan angelegt');
+  assert.deepEqual(plan.zeilenVon(neuerPlan.id).map((z) => [z.uebungId, z.saetze, z.wdh]), [['ek0087', 4, 6]]);
 });
 
-test('Keine doppelten Aktionsnamen zwischen den Modulen', () => {
-  const module = [fitness, training, pool, fortschritt, essen, haushalt, einkauf, orga, einstellungen];
-  const namen = module.flatMap((m) => Object.keys(m.aktionen));
-  const doppelt = namen.filter((n, i) => namen.indexOf(n) !== i);
-  assert.deepEqual(doppelt, []);
+test('Suche und Filter im Pool', async () => {
+  await pool.aktionen['pool-suche']({ value: 'kreuzheben' });
+  assert.match(pool.viewUebungen(), /Kreuzheben \(Langhantel\)/);
+  await pool.aktionen['pool-gruppe']({ dataset: { wert: 'Bauch' } });
+  assert.match(pool.viewUebungen(), /Keine Übung gefunden/);
+  await pool.aktionen['pool-suche']({ value: '' });
+  await pool.aktionen['pool-gruppe']({ dataset: { wert: '' } });
+  assert.match(pool.viewUebungen(), /NOCH \d+ ZEIGEN/);
 });
 
-// Körper und Coach: die echten Formular-Handler mit gespeicherten Werten
-const L = await import('../js/logic.js');
-const plan = await import('../js/plan.js');
-class FakeFormData {
-  constructor(form) { this.werte = form.werte; }
-  get(k) { const v = this.werte[k]; return v === undefined ? null : Array.isArray(v) ? v[0] : v; }
-  getAll(k) { const v = this.werte[k]; return v === undefined ? [] : Array.isArray(v) ? v : [v]; }
-}
-const vor = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return L.iso(d); };
-
-test('Körper: stehendes Gewicht senkt das Kalorienziel, Automatik aus lässt es', async () => {
-  globalThis.FormData = FakeFormData;
-  globalThis.document = { getElementById: () => ({ classList: { add() {}, remove() {} }, dataset: {}, textContent: '' }) };
-  store.setEinstellungen({ zielGewicht: 80, kcalZiel: 2600, autoKalorien: 'an', kalorienLetzte: null, kalorienDatum: '' });
-  await store.speichern('koerper', { datum: vor(14), kg: 84, bauch: 0 });
-  await store.speichern('koerper', { datum: vor(7), kg: 83.95, bauch: 0 });
-  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '' } });
-  const e = store.getEinstellungen();
-  assert.equal(e.kcalZiel, 2450);
-  assert.equal(e.kalorienLetzte.alt, 2600);
-  assert.equal(e.kalorienLetzte.neu, 2450);
-  assert.equal(e.kg, 83.9, 'Körpergewicht für die Schätzung ist aktuell');
-
-  // Gleicher Tag: der Eintrag wird ersetzt, nicht doppelt angelegt
-  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '89' } });
-  assert.equal(store.alle('koerper').filter((k) => k.datum === vor(0)).length, 1);
-
-  // Automatik aus: nichts ändert sich
-  store.setEinstellungen({ autoKalorien: 'aus', kcalZiel: 2600, kalorienLetzte: null, kalorienDatum: '' });
-  await fortschritt.formulare.koerper({ werte: { datum: vor(0), kg: '83,9', bauch: '' } });
-  assert.equal(store.getEinstellungen().kcalZiel, 2600);
+test('Eigene Übung erfassen, im Pool finden und löschen', async () => {
+  await pool.formulare['uebung-eigen']({ werte: { name: 'Hip Thrust Maschine', gruppe: 'Beine', geraet: 'Maschine', art: 'Grundübung' }, reset() {} });
+  const u = db.alleUebungen().find((x) => x.name === 'Hip Thrust Maschine');
+  assert.ok(u && u.eigen && u.met === 5 && u.schritt === 5);
+  sauber(pool.viewUebung(u.id), 'eigene detail');
+  await pool.aktionen['pool-gruppe']({ dataset: { wert: 'Eigene' } });
+  assert.match(pool.viewUebungen(), /Hip Thrust Maschine/);
+  await pool.aktionen['pool-gruppe']({ dataset: { wert: '' } });
+  await pool.aktionen['uebung-eigen-weg']({ dataset: { id: u.id } });
+  assert.ok(!db.alleUebungen().some((x) => x.id === u.id));
 });
 
-test('Coach-Antworten: Schwächen und Zeit landen in den Einstellungen und im Plan', async () => {
-  await einstellungen.formulare.ziele({ werte: { zielGewicht: '80', zielBauch: '', autoKalorien: 'an', schwaeche: ['Beine', 'Core'], minuten: '60' } });
-  const e = store.getEinstellungen();
-  assert.deepEqual(e.schwaechen, ['Beine', 'Core']);
-  assert.equal(e.minuten, 60);
-  const v = plan.coachVorlage();
-  assert.equal(v[0].slots.length, 4, 'Tag A: Beine-Schwäche als zusätzlicher Slot');
-  assert.equal(v[2].slots.length, 4, 'Tag C: Core-Schwäche als zusätzlicher Slot');
-  assert.equal(v[1].slots.length, 3, 'Tag B unverändert');
+test('Training: starten, Sätze abhaken, speichern, beim nächsten Mal +2,5 kg', async () => {
+  const p = plan.plaene().find((x) => x.name === 'Kraft');
+  training.starte(p.id);
+  assert.equal(location.hash, '#/einheit');
+  let s = training.ladeSitzung();
+  assert.equal(s.zeilen.length, plan.zeilenVon(p.id).length);
+  sauber(training.viewEinheit(), 'einheit');
+
+  // Erste Übung (Kniebeuge, 3 × 5): Gewicht eintragen, alle Sätze abhaken
+  await training.aktionen['satz-kg']({ dataset: { i: '0' }, value: '100' });
+  for (const i of ['0', '1', '2']) await training.aktionen['satz-ok']({ dataset: { i } });
+  s = training.ladeSitzung();
+  assert.deepEqual(s.zeilen[0].saetze.map((x) => [x.kg, x.done]), [[100, true], [100, true], [100, true]]);
+  assert.ok(training.kcalBisher(s) > 0);
+  await training.aktionen['satz-plus']();
+  await training.aktionen['satz-minus']();
+  await training.aktionen['uebung-weiter']();
+  sauber(training.viewEinheit(), 'einheit 2');
+
+  const e = await training.beenden();
+  assert.equal(e.saetze, 3);
+  assert.ok(e.kcal > 0);
+  assert.equal(training.ladeSitzung(), null);
+  const saetze = store.alle('training').filter((t) => t.einheitId === e.id);
+  assert.equal(saetze.length, 3);
+  assert.ok(saetze.every((t) => t.uebungId === 'ek0122' && t.gewicht === 100 && t.wdh === 5 && t.zielWdh === 5));
+
+  // Statistik und Vorschlag
+  const html = fitness.viewTraining();
+  sauber(html, 'training mit daten');
+  assert.match(html, /100<span class="einheit"> kg/);
+  sauber(fortschritt.viewVerlauf('ek0122'), 'verlauf kniebeuge');
+  training.starte(p.id);
+  const neu = training.ladeSitzung();
+  assert.equal(neu.zeilen.find((z) => z.uebungId === 'ek0122').vorschlag, 102.5);
+  await training.aktionen['training-abbrechen']();
+  assert.equal(training.ladeSitzung(), null);
+});
+
+test('Plan löschen lässt die Trainings stehen', async () => {
+  const p = plan.plaene().find((x) => x.name === 'Kraft');
+  const vorher = store.alle('training').length;
+  await planView.aktionen['plan-loeschen']({ dataset: { id: p.id } });
+  assert.equal(plan.planVon(p.id), null);
+  assert.equal(store.alle('plan').filter((z) => z.planId === p.id).length, 0);
+  assert.equal(store.alle('training').length, vorher);
+});
+
+test('Aufräumen: alter Coach-Plan weg, alte Übungs-Ids umgestellt', async () => {
+  await store.speichernViele('plan', [{ id: 'alt1', block: 1, tag: 'A', uebungId: 'db-barbell-squat', saetze: 3, wdh: 5 }]);
+  await store.speichernViele('uebungen', [{ id: 'db-barbell-squat', dbId: 'Barbell_Squat', bild: 'x' }]);
+  await store.speichernViele('training', [{ id: 'altT', datum: '2026-12-01', uebungId: 'db-barbell-squat', satz: 1, gewicht: 90, wdh: 5, zielWdh: 5 }]);
+  await plan.aufraeumen();
+  assert.ok(!store.alle('plan').some((z) => z.id === 'alt1'));
+  assert.ok(!store.alle('uebungen').some((u) => u.dbId));
+  assert.equal(store.alle('training').find((t) => t.id === 'altT').uebungId, 'ek0122');
+});
+
+test('Jede Aktion im HTML hat einen Handler, keine doppelten Namen', () => {
+  const aktionen = Object.assign({}, ...MODULE.map((m) => m.aktionen));
+  const formulare = Object.assign({}, ...MODULE.map((m) => m.formulare));
+  const p = plan.plaene()[0];
+  const seiten = [fitness.viewTraining(), pool.viewUebungen(), pool.viewUebungen(p.id), pool.viewUebung('ek0042'), fortschritt.viewVerlauf(), essen.viewEssen(), einstellungen.viewEinstellungen(), planView.viewPlan(p.id)];
+  training.starte(p.id);
+  seiten.push(training.viewEinheit());
+  const html = seiten.join('\n');
+  for (const [, name] of html.matchAll(/data-(?:action|change|input)="([^"]+)"/g)) assert.ok(aktionen[name], `Aktion fehlt: ${name}`);
+  for (const [, name] of html.matchAll(/data-form="([^"]+)"/g)) assert.ok(formulare[name], `Formular fehlt: ${name}`);
+  const namen = MODULE.flatMap((m) => Object.keys(m.aktionen));
+  assert.deepEqual(namen.filter((n, i) => namen.indexOf(n) !== i), []);
 });

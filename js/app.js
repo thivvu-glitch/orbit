@@ -1,130 +1,147 @@
 // Einstieg: Routing, Navigation, Ereignisse (Event-Delegation).
+// Bereiche: Training, Übungen, Ernährung, Mehr. Haushalt, Einkauf und Orga sind zurzeit ausgeblendet
+// (ihre Dateien liegen noch in js/views und kommen bei Bedarf zurück).
 import * as store from './store.js';
 import { toast } from './ui.js';
-import * as heute from './views/heute.js';
+import { ladeUebungen } from './uebungsdb.js';
+import { aufraeumen } from './plan.js';
 import * as fitness from './views/fitness.js';
+import * as planView from './views/plan.js';
 import * as training from './views/training.js';
 import * as pool from './views/pool.js';
 import * as fortschritt from './views/fortschritt.js';
 import * as essen from './views/essen.js';
-import * as haushalt from './views/haushalt.js';
-import * as einkauf from './views/einkauf.js';
-import * as orga from './views/orga.js';
 import * as einstellungen from './views/einstellungen.js';
+import { icon } from './views/fit.js';
 
 const ROUTEN = {
-  heute: heute.viewHeute,
-  fitness: fitness.viewFitness,
-  training: training.viewTraining,
+  training: fitness.viewTraining,
+  plan: planView.viewPlan,
+  einheit: training.viewEinheit,
+  verlauf: fortschritt.viewVerlauf,
   uebungen: pool.viewUebungen,
   uebung: pool.viewUebung,
-  fortschritt: fortschritt.viewFortschritt,
   essen: essen.viewEssen,
-  haushalt: haushalt.viewHaushalt,
-  einkauf: einkauf.viewEinkauf,
-  orga: orga.viewOrga,
   einstellungen: einstellungen.viewEinstellungen,
 };
 
-// Navigation unten: Route, Beschriftung, Farbe, zugehöriger Tab
+// Navigation unten: Route, Beschriftung, Symbol und die Routen, bei denen der Tab leuchtet
 const NAV = [
-  { id: 'heute', label: 'HEUTE', farbe: '#E8F0FF', tab: 'heute' },
-  { id: 'fitness', label: 'FITNESS', farbe: '#FF7A3D', tab: 'fitness' },
-  { id: 'haushalt', label: 'HAUSHALT', farbe: '#2DD4BF', tab: 'haushalt' },
-  { id: 'einkauf', label: 'EINKAUF', farbe: '#A78BFA', tab: 'einkauf' },
-  { id: 'orga', label: 'ORGA', farbe: '#60A5FA', tab: 'orga' },
+  { id: 'training', label: 'TRAINING', icon: 'hantel', routen: ['training', 'plan', 'einheit', 'verlauf'] },
+  { id: 'uebungen', label: 'ÜBUNGEN', icon: 'raster', routen: ['uebungen', 'uebung'] },
+  { id: 'essen', label: 'ERNÄHRUNG', icon: 'blatt', routen: ['essen'] },
+  { id: 'einstellungen', label: 'MEHR', icon: 'zahnrad', routen: ['einstellungen'] },
 ];
 
-const FITNESS_MODULE = [fitness, training, pool, fortschritt, essen];
-const FITNESS_ROUTEN = new Set(['fitness', 'training', 'uebungen', 'uebung', 'fortschritt', 'essen']);
-const AKTIONEN = Object.assign({}, ...FITNESS_MODULE.map((m) => m.aktionen), haushalt.aktionen, einkauf.aktionen, orga.aktionen, einstellungen.aktionen);
-const FORMULARE = Object.assign({}, ...FITNESS_MODULE.map((m) => m.formulare), haushalt.formulare, einkauf.formulare, orga.formulare, einstellungen.formulare);
+export const MODULE = [fitness, planView, training, pool, fortschritt, essen, einstellungen];
+const AKTIONEN = Object.assign({}, ...MODULE.map((m) => m.aktionen));
+const FORMULARE = Object.assign({}, ...MODULE.map((m) => m.formulare));
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
-// Route aus der Adresse, z. B. #/uebung/kniebeuge → { r: 'uebung', param: 'kniebeuge' }
+// Route aus der Adresse, z. B. #/uebung/ek0042 → { r: 'uebung', param: 'ek0042' }
 function aktuelleRoute() {
-  const [r, ...rest] = (location.hash.replace(/^#\//, '') || 'heute').split('/');
+  const [r, ...rest] = (location.hash.replace(/^#\//, '') || 'training').split('/');
   const param = decodeURIComponent(rest.join('/'));
-  return ROUTEN[r] ? { r, param } : { r: 'heute', param: '' };
+  return ROUTEN[r] ? { r, param } : { r: 'training', param: '' };
 }
 
-function zeichneNav(tab) {
-  nav.innerHTML = NAV.map(
-    (n) => `<a href="#/${n.id}" class="${n.tab === tab ? 'on' : ''}" style="--c:${n.farbe}" ${n.tab === tab ? 'aria-current="page"' : ''}>${n.label}</a>`
-  ).join('');
+function zeichneNav(r) {
+  nav.innerHTML = NAV.map((n) => {
+    const an = n.routen.includes(r);
+    return `<a href="#/${n.id}" class="${an ? 'an' : ''}" ${an ? 'aria-current="page"' : ''}>${icon(n.icon, 22)}<span>${n.label}</span></a>`;
+  }).join('');
 }
 
 function zeichne() {
   const { r, param } = aktuelleRoute();
   const schluessel = param ? `${r}/${param}` : r;
+  // Fokus und Cursor merken, damit z. B. die Suche beim Tippen nicht den Fokus verliert
+  const aktiv = document.activeElement;
+  const fokusId = aktiv && aktiv.id && view.contains(aktiv) ? aktiv.id : '';
+  let auswahl = null;
+  try {
+    auswahl = fokusId && typeof aktiv.selectionStart === 'number' ? [aktiv.selectionStart, aktiv.selectionEnd] : null;
+  } catch {
+    auswahl = null;
+  }
   const merke = view.scrollTop;
   const gleicheRoute = view.dataset.route === schluessel;
   view.innerHTML = ROUTEN[r](param);
   view.dataset.route = schluessel;
-  if (gleicheRoute) view.scrollTop = merke;
-  else view.scrollTop = 0;
-  const tab = FITNESS_ROUTEN.has(r) ? 'fitness' : NAV.find((n) => n.id === r)?.tab || '';
-  zeichneNav(tab);
+  view.scrollTop = gleicheRoute ? merke : 0;
+  zeichneNav(r);
+  if (fokusId && gleicheRoute) {
+    const el = document.getElementById(fokusId);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (auswahl && el.setSelectionRange) {
+        try {
+          el.setSelectionRange(auswahl[0], auswahl[1]);
+        } catch {
+          /* Feldtyp ohne Cursor */
+        }
+      }
+    }
+  }
 }
 
-document.addEventListener('click', async (e) => {
+async function ausfuehren(fn, el, e, fehlerText) {
+  try {
+    await fn(el, e);
+  } catch (err) {
+    toast(err.message || fehlerText, true);
+  }
+}
+
+document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
-  if (!el) return;
+  if (!el || el.disabled) return;
   const fn = AKTIONEN[el.dataset.action];
   if (!fn) return;
   e.preventDefault();
-  try {
-    await fn(el, e);
-  } catch (err) {
-    toast(err.message || 'Da ist etwas schiefgelaufen', true);
-  }
+  ausfuehren(fn, el, e, 'Da ist etwas schiefgelaufen');
 });
 
-document.addEventListener('change', async (e) => {
+document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-change]');
   if (!el) return;
   const fn = AKTIONEN[el.dataset.change];
-  if (!fn) return;
-  try {
-    await fn(el, e);
-  } catch (err) {
-    toast(err.message || 'Fehler beim Speichern', true);
-  }
+  if (fn) ausfuehren(fn, el, e, 'Fehler beim Speichern');
 });
 
-document.addEventListener('submit', async (e) => {
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-input]');
+  if (!el) return;
+  const fn = AKTIONEN[el.dataset.input];
+  if (fn) ausfuehren(fn, el, e, 'Fehler');
+});
+
+document.addEventListener('submit', (e) => {
   const form = e.target.closest('form[data-form]');
   if (!form) return;
   e.preventDefault();
   const fn = FORMULARE[form.dataset.form];
-  if (!fn) return;
-  try {
-    await fn(form);
-  } catch (err) {
-    toast(err.message || 'Fehler beim Speichern', true);
-  }
+  if (fn) ausfuehren(fn, form, e, 'Fehler beim Speichern');
 });
 
 window.addEventListener('hashchange', zeichne);
 
-// Uhren im Training (Dauer seit Start, Pause-Countdown) laufen ohne neues Zeichnen der Seite
+// Uhr im Training läuft, ohne die Seite neu zu zeichnen
 function zeit(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`;
 }
 setInterval(() => {
   const jetzt = Date.now();
-  document.querySelectorAll('[data-uhr]').forEach((el) => {
-    if (el.dataset.uhr === 'seit') el.textContent = zeit(jetzt - Number(el.dataset.start));
-    if (el.dataset.uhr === 'pause') {
-      const rest = Number(el.dataset.bis) - jetzt;
-      el.textContent = rest > 0 ? `Pause ${zeit(rest)}` : Number(el.dataset.bis) ? 'Pause vorbei' : 'Pause –';
-      el.classList.toggle('laeuft', rest > 0);
-    }
+  document.querySelectorAll('[data-uhr="seit"]').forEach((el) => {
+    el.textContent = zeit(jetzt - Number(el.dataset.start));
   });
 }, 1000);
+
 store.beobachten(zeichne);
 
 async function start() {
@@ -134,9 +151,14 @@ async function start() {
     toast(`Google Sheets nicht erreichbar, lokale Kopie wird genutzt: ${err.message}`, true);
   }
   try {
-    await pool.datenVorbereiten();
+    await ladeUebungen();
   } catch (err) {
-    toast(err.message, true);
+    toast(`Übungen konnten nicht geladen werden: ${err.message}`, true);
+  }
+  try {
+    await aufraeumen();
+  } catch (err) {
+    toast(`Alte Daten konnten nicht umgestellt werden: ${err.message}`, true);
   }
   zeichne();
 }

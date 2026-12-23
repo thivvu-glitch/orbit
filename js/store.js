@@ -1,10 +1,9 @@
 // Datenschicht: lokal (localStorage) oder Google Sheets über das Apps-Script-Backend.
 import { seedState } from './seed.js';
 
-export const COLLECTIONS = [
-  'uebungen', 'plan', 'training', 'einheiten', 'essen',
-  'haushalt', 'ausmisten', 'einkauf', 'termine', 'aufgaben', 'gyms', 'koerper',
-];
+// Sammlungen, die die App lädt. Haushalt, Einkauf und Orga sind zurzeit ausgeblendet und werden nicht geladen;
+// ihre Daten bleiben im Sheet. plaene = deine Trainingspläne, plan = die Übungen in den Plänen.
+export const COLLECTIONS = ['uebungen', 'plaene', 'plan', 'training', 'einheiten', 'essen'];
 
 const EINSTELLUNGEN_KEY = 'alltag.einstellungen';
 const CACHE_KEY = 'alltag.daten';
@@ -85,14 +84,6 @@ export async function init() {
   try {
     const ergebnisse = await Promise.all(COLLECTIONS.map((c) => anfrage('list', { collection: c })));
     state = Object.fromEntries(COLLECTIONS.map((c, i) => [c, ergebnisse[i].rows]));
-    if (!state.uebungen.length && !state.plan.length) {
-      // Erster Start mit Sheet: Startdaten hineinschreiben
-      const seed = seedState();
-      for (const c of COLLECTIONS) {
-        if (seed[c] && seed[c].length) await anfrage('upsert', { collection: c, items: seed[c] });
-      }
-      state = seed;
-    }
     lokalSpeichern();
     aktualisieren();
   } catch (err) {

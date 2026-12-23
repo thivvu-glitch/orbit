@@ -1,171 +1,92 @@
-// Übungsdatenbank: Free Exercise DB (gemeinfrei, rund 900 Übungen mit je zwei Fotos und Anleitung).
-// Alle Übungen der App kommen von hier. Die Liste wird von GitHub geladen und im Browser
-// zwischengespeichert, damit die App auch ohne Netz Plan und Übungen zeigen kann.
-// Quelle: https://github.com/yuhonas/free-exercise-db
+// Übungen: 269 gezeichnete Übungen aus data/uebungen.json (Everkinetic, CC BY-SA 4.0, deutsch ergänzt)
+// plus deine eigenen Übungen aus der Sammlung "uebungen".
+import * as store from './store.js';
 
-import { HAUPT } from './seed.js';
+export const QUELLE = 'Zeichnungen und Anleitungen: Everkinetic (everkinetic.com), CC BY-SA 4.0, eingefärbt und mit deutschen Namen';
 
-export const DB_BASIS = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/';
-export const DB_QUELLE = 'https://github.com/yuhonas/free-exercise-db';
+// Die drei Hauptübungen für die Statistik auf der Trainingsseite
+export const BIG3 = [
+  { id: 'ek0042', kurz: 'Bankdrücken' },
+  { id: 'ek0122', kurz: 'Kniebeuge' },
+  { id: 'ek0099', kurz: 'Kreuzheben' },
+];
 
-const SPEICHER_KEY = 'orbit.uebungsdb.v1';
-// Kategorien, die im Pool und bei der Auswahl vorkommen (Dehnen und Plyometrie bleiben draussen)
-const KRAFT_KATEGORIEN = ['strength', 'powerlifting', 'olympic weightlifting', 'strongman'];
-
-export function bildUrl(dbId, nr = 0) {
-  return dbId ? `${DB_BASIS}exercises/${dbId}/${nr}.jpg` : '';
-}
-
-const MUSKEL_DE = {
-  quadriceps: 'Oberschenkel vorne', hamstrings: 'Beinbeuger', glutes: 'Gesäss', calves: 'Waden',
-  adductors: 'Adduktoren', abductors: 'Abduktoren', lats: 'Latissimus', 'middle back': 'Mittlerer Rücken',
-  'lower back': 'Unterer Rücken', traps: 'Trapez', chest: 'Brust', shoulders: 'Schultern', biceps: 'Bizeps',
-  triceps: 'Trizeps', forearms: 'Unterarme', abdominals: 'Bauch', neck: 'Nacken',
+// Ids aus früheren Versionen der App, die auf die neuen Übungen zeigen
+export const ALTE_IDS = {
+  kniebeuge: 'ek0122',
+  bankdruecken: 'ek0042',
+  kreuzheben: 'ek0099',
+  'db-barbell-squat': 'ek0122',
+  'db-barbell-bench-press-medium-grip': 'ek0042',
+  'db-barbell-deadlift': 'ek0099',
+  'db-romanian-deadlift': 'ek0118',
+  'db-leg-press': 'ek0127',
+  'db-pullups': 'ek0087',
 };
 
-const GRUPPE_VON_MUSKEL = {
-  quadriceps: 'Beine', hamstrings: 'Beine', glutes: 'Beine', calves: 'Beine', adductors: 'Beine', abductors: 'Beine',
-  lats: 'Rücken', 'middle back': 'Rücken', 'lower back': 'Rücken', traps: 'Rücken', neck: 'Rücken',
-  chest: 'Brust', shoulders: 'Schulter', biceps: 'Arme', triceps: 'Arme', forearms: 'Arme', abdominals: 'Core',
-};
+// Häufige Übungen stehen im Pool zuerst, danach alle anderen alphabetisch
+export const BELIEBT = [
+  'ek0042', 'ek0122', 'ek0099', 'ek0118', 'ek0127', 'ek0087', 'ek0025', 'ek0093', 'ek0029', 'ek0004',
+  'ek0018', 'ek0055', 'ek0061', 'ek0056', 'ek0048', 'ek0054', 'ek0115', 'ek0142', 'ek0117', 'ek0138',
+  'ek0211', 'ek0227', 'ek0224', 'ek0205', 'ek0206', 'ek0183', 'ek0281', 'ek0279', 'ek0109', 'ek0103',
+  'ek0291', 'ek0113', 'ek0285', 'ek0077', 'ek0172',
+];
+const rang = new Map(BELIEBT.map((id, i) => [id, i]));
 
-const GERAET_DE = {
-  barbell: 'Langhantel', dumbbell: 'Kurzhantel', cable: 'Kabelzug', machine: 'Maschine', 'body only': 'Körpergewicht',
-  kettlebells: 'Kettlebell', bands: 'Band', 'e-z curl bar': 'SZ-Stange', 'medicine ball': 'Medizinball',
-  'exercise ball': 'Gymnastikball', 'foam roll': 'Faszienrolle', other: 'Sonstiges',
-};
+let liste = [];
+let nachId = new Map();
 
-const SCHRITT_VON_GERAET = { barbell: 2.5, 'e-z curl bar': 1.25, dumbbell: 1.25, cable: 2.5, machine: 5, kettlebells: 4 };
-
-export function muskelnDe(liste) {
-  return (liste || []).map((m) => MUSKEL_DE[m] || m).join(', ');
+export function uebungenSetzen(eintraege) {
+  liste = [...(eintraege || [])].sort((a, b) => (rang.get(a.id) ?? 999) - (rang.get(b.id) ?? 999) || a.name.localeCompare(b.name, 'de'));
+  nachId = new Map(liste.map((u) => [u.id, u]));
 }
 
-export function geraetDe(geraet) {
-  return GERAET_DE[geraet] || (geraet ? String(geraet) : 'Sonstiges');
+export async function ladeUebungen() {
+  if (liste.length) return liste;
+  const antwort = await fetch('data/uebungen.json');
+  if (!antwort.ok) throw new Error('Übungsliste nicht gefunden');
+  uebungenSetzen(await antwort.json());
+  return liste;
 }
 
-// Muskelgruppe der App (Beine, Rücken, …) aus dem ersten Hauptmuskel. Leer, wenn keine passt.
-export function gruppeVon(e) {
-  if (e.category === 'cardio') return 'Ausdauer';
-  const m = (e.primaryMuscles || [])[0];
-  return GRUPPE_VON_MUSKEL[m] || '';
+// Eigene Übungen: { id, name, gruppe, geraet, art, met, schritt, eigen: true }
+export function eigeneUebungen() {
+  return store
+    .alle('uebungen')
+    .filter((u) => u.eigen === true || u.eigen === 'true' || String(u.id).startsWith('eigen-'))
+    .map((u) => ({
+      ...u,
+      eigen: true,
+      met: Number(u.met) || 4,
+      schritt: Number(u.schritt) || 0,
+      bilder: [],
+      muskeln: [],
+      muskeln2: [],
+      anleitung: [],
+    }));
 }
 
-function slugId(text) {
-  return String(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+export function alleUebungen() {
+  return [...eigeneUebungen(), ...liste];
 }
 
-// Die Id, unter der eine Datenbank-Übung in der App geführt wird (Plan, Training, Einheiten).
-export function dbId2Id(dbId) {
-  return `db-${slugId(dbId)}`;
+export function uebungNachId(id) {
+  return nachId.get(id) || eigeneUebungen().find((u) => u.id === id) || null;
 }
 
-// Eine Datenbank-Übung als Eintrag für die App. Alles kommt aus der Datenbank.
-export function ausDatenbank(e) {
-  const cardio = e.category === 'cardio';
-  const isolation = e.mechanic === 'isolation';
-  const haupt = HAUPT.some((h) => h.dbId === e.id);
-  return {
-    id: dbId2Id(e.id),
-    name: e.name,
-    gruppe: gruppeVon(e),
-    // Nur Kraft-Zusatzübungen kommen in den Plan. Dehnen, Plyometrie usw. sind im Pool, aber «Sonstiges».
-    typ: cardio ? 'Ausdauer' : haupt ? 'Haupt' : KRAFT_KATEGORIEN.includes(e.category) ? 'Zusatz' : 'Sonstiges',
-    geraet: geraetDe(e.equipment),
-    met: cardio ? 7 : isolation ? 3.5 : 5,
-    schritt: cardio ? 0 : SCHRITT_VON_GERAET[e.equipment] ?? 0,
-    bild: bildUrl(e.id, 0),
-    bild2: (e.images || []).length > 1 ? bildUrl(e.id, 1) : '',
-    muskeln: muskelnDe(e.primaryMuscles),
-    muskeln2: muskelnDe(e.secondaryMuscles),
-    anleitung: (e.instructions || []).join('\n'),
-    sprache: 'en',
-    level: e.level || '',
-    dbId: e.id,
-  };
+// Nie undefined: für Sätze aus alten Versionen ohne passende Übung
+export function uebungVon(id) {
+  return uebungNachId(id) || { id, name: 'Unbekannte Übung', gruppe: '', geraet: '', art: 'Isolation', met: 4, schritt: 2.5, bilder: [], muskeln: [], muskeln2: [], anleitung: [] };
 }
 
-// Suche: jedes Suchwort muss am Anfang eines Wortes im Namen stehen ("row" findet "Barbell Row", nicht "Throw")
-export function suche(liste, text, gruppe = '', max = 20) {
-  const woerter = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
-  return liste
-    .filter((e) => !gruppe || e.gruppe === gruppe)
-    .filter((e) => {
-      const teile = e.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-      return woerter.every((w) => teile.some((t) => t.startsWith(w)));
-    })
-    .slice(0, max);
-}
-
-// ---------- Laden und Zwischenspeicher ----------
-
-let roh = null; // rohe Einträge der Datenbank, so wie GitHub sie liefert
-let aufbereitet = null; // { pool, nachId }
-
-function lesenZwischenspeicher() {
-  try {
-    const text = localStorage.getItem(SPEICHER_KEY);
-    return text ? JSON.parse(text) : null;
-  } catch {
-    return null;
-  }
-}
-
-function schreibenZwischenspeicher(daten) {
-  try {
-    localStorage.setItem(SPEICHER_KEY, JSON.stringify(daten));
-  } catch {
-    // voll oder gesperrt: dann eben ohne Zwischenspeicher
-  }
-}
-
-roh = lesenZwischenspeicher();
-
-// Holt die Datenbank von GitHub. Ohne Netz gilt der Stand vom letzten Start.
-export async function ladeDatenbank() {
-  let antwort = null;
-  try {
-    antwort = await fetch(`${DB_BASIS}dist/exercises.json`);
-  } catch {
-    antwort = null;
-  }
-  if (!antwort || !antwort.ok) {
-    if (roh) return roh;
-    throw new Error('Übungsdatenbank nicht erreichbar. Bitte einmal mit Netz öffnen.');
-  }
-  roh = await antwort.json();
-  aufbereitet = null;
-  schreibenZwischenspeicher(roh);
-  return roh;
-}
-
-// Nur für Tests: eine kleine Datenbank statt der echten setzen.
-export function datenbankSetzen(eintraege) {
-  roh = eintraege;
-  aufbereitet = null;
-}
-
-function bereit() {
-  if (!aufbereitet) {
-    const alle = (roh || []).map((e) => ({ e, u: ausDatenbank(e) }));
-    aufbereitet = {
-      // Alle Übungen der Datenbank. Im Plan landen nur die mit Typ «Zusatz» oder «Haupt»/«Ausdauer».
-      pool: alle.map(({ u }) => u),
-      nachId: new Map(alle.map(({ u }) => [u.id, u])),
-    };
-  }
-  return aufbereitet;
-}
-
-// Alle Übungen der Datenbank, für den Pool
-export function datenbankPool() {
-  return bereit().pool;
-}
-
-export function datenbankUebung(id) {
-  return bereit().nachId.get(id) || null;
+// Suche: jedes Wort muss im deutschen oder englischen Namen, in der Gruppe, im Gerät oder bei den Muskeln vorkommen
+export function suche(eintraege, text = '', gruppe = '') {
+  const woerter = String(text).toLowerCase().split(/\s+/).filter(Boolean);
+  return eintraege.filter((u) => {
+    if (gruppe === 'Eigene' && !u.eigen) return false;
+    if (gruppe && gruppe !== 'Eigene' && u.gruppe !== gruppe) return false;
+    if (!woerter.length) return true;
+    const heu = [u.name, u.en, u.gruppe, u.geraet, ...(u.muskeln || []), ...(u.muskeln2 || [])].join(' ').toLowerCase();
+    return woerter.every((w) => heu.includes(w));
+  });
 }

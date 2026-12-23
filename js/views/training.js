@@ -1,16 +1,18 @@
-// Training: eine laufende Einheit, Übung für Übung, Satz für Satz (kg, Wdh, RPE).
+// Training läuft: Übung für Übung, Satz für Satz (kg und Wiederholungen abhaken).
 // Die laufende Einheit liegt nur auf dem Gerät, bis sie beendet wird. Dann gehen alle Sätze ins Sheet.
 import * as store from '../store.js';
-import { iso, kcal, naechsteTag, zielFuer, zielGewicht } from '../logic.js';
-import { esc, leer, toast } from '../ui.js';
-import { FARBE, pool, uebungVon, kg, blockInfo, aktiverGym, hatGeraet, fitnessNav, vorschau, zahlDe } from './fit.js';
+import { iso, zahl, leseZahl, gewichtVorschlag, kcalUebung } from '../logic.js';
+import { esc, toast } from '../ui.js';
+import { uebungVon } from '../uebungsdb.js';
+import * as plan from '../plan.js';
+import { kg, icon, zeichnung, daumen } from './fit.js';
 
-const KEY = 'orbit.sitzung';
-const RPE_WERTE = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+const KEY = 'orbit.einheit';
 
 export function ladeSitzung() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || null;
+    const s = JSON.parse(localStorage.getItem(KEY));
+    return s && Array.isArray(s.zeilen) && s.zeilen.length ? s : null;
   } catch {
     return null;
   }
@@ -21,181 +23,130 @@ function speichere(s) {
     if (s) localStorage.setItem(KEY, JSON.stringify(s));
     else localStorage.removeItem(KEY);
   } catch {
-    /* Speicher voll oder gesperrt: Einheit läuft im Speicher weiter */
+    /* Speicher voll oder gesperrt */
   }
 }
 
-// Eine Planzeile für die Einheit vorbereiten: Ziel der Phase, Gewicht nach RPE, leere Sätze.
-function bereiteZeile(planZeile, uebungId, phase) {
-  const u = uebungVon(uebungId);
-  if (u.typ === 'Ausdauer') {
-    const dauer = Number(planZeile.dauer) || 30;
-    return { planId: planZeile.id, uebungId, typ: u.typ, dauer, minuten: dauer, erledigt: false, saetze: [], text: `${dauer} Minuten locker.`, letzte: null, ziel: null };
-  }
-  const ziel = zielFuer(u, planZeile, phase);
-  const zg = zielGewicht({ uebung: u, planZeile, training: store.alle('training'), ziel });
-  const saetze = Array.from({ length: ziel.saetze }, () => ({ kg: zg.gewicht ?? '', wdh: ziel.wdh, rpe: null, done: false }));
-  return { planId: planZeile.id, uebungId, typ: u.typ, ziel, saetze, text: zg.text, letzte: zg.letzte, gewicht: zg.gewicht };
-}
-
-export function neueSitzung(tag) {
-  const { blockPlan, phase } = blockInfo();
-  const t = tag || naechsteTag(blockPlan, store.alle('einheiten'));
-  const zeilen = blockPlan.filter((p) => p.tag === t).sort((a, b) => a.reihenfolge - b.reihenfolge);
-  if (!zeilen.length) throw new Error('Für diesen Tag gibt es keine Übungen im Plan');
+export function neueSitzung(planId) {
+  const p = plan.planVon(planId);
+  if (!p) throw new Error('Plan nicht gefunden');
+  const zeilen = plan.zeilenVon(planId);
+  if (!zeilen.length) throw new Error('Dieser Plan hat noch keine Übungen');
+  const training = store.alle('training');
   return {
-    tag: t,
-    tagName: zeilen[0].tagName,
+    planId,
+    planName: p.name,
     start: Date.now(),
     idx: 0,
-    pick: 8,
-    pauseBis: 0,
-    tauschen: false,
-    zeilen: zeilen.map((z) => bereiteZeile(z, z.uebungId, phase)),
+    zeilen: zeilen.map((z) => {
+      const u = uebungVon(z.uebungId);
+      const ziel = Number(z.wdh) || 10;
+      const v = gewichtVorschlag(u, training, ziel);
+      return {
+        uebungId: z.uebungId,
+        zielWdh: ziel,
+        vorschlag: v.gewicht,
+        text: v.text,
+        saetze: Array.from({ length: Number(z.saetze) || 3 }, () => ({ kg: v.gewicht ?? '', wdh: ziel, done: false })),
+      };
+    }),
   };
 }
 
-function aktuellerSatz(z) {
-  return z.saetze.findIndex((x) => !x.done);
+// Training starten (oder ein laufendes fortsetzen)
+export function starte(planId) {
+  const alt = ladeSitzung();
+  if (alt && alt.planId !== planId) {
+    if (!confirm(`Es läuft noch «${alt.planName}». Verwerfen und neu starten?`)) return;
+    speichere(null);
+  }
+  if (!alt || alt.planId !== planId) speichere(neueSitzung(planId));
+  if (location.hash === '#/einheit') store.aktualisieren();
+  else location.hash = '#/einheit';
 }
 
-function zielText(z) {
-  if (z.typ === 'Ausdauer') return `${z.dauer} MIN LOCKER`;
-  return `ZIEL ${z.ziel.saetze}×${z.ziel.wdh} @ RPE ${zahlDe(z.ziel.rpe)}`;
+const fertigeSaetze = (z) => z.saetze.filter((x) => x.done).length;
+
+export function kcalBisher(s) {
+  return s.zeilen.reduce((sum, z) => sum + kcalUebung(uebungVon(z.uebungId), fertigeSaetze(z), kg()), 0);
 }
 
-function rirText(rpe) {
-  const rir = 10 - rpe;
-  if (rir <= 0) return `RPE ${zahlDe(rpe)} = keine Wiederholung mehr im Tank`;
-  if (rir === 1) return `RPE ${zahlDe(rpe)} = noch 1 Wiederholung im Tank`;
-  return `RPE ${zahlDe(rpe)} = noch ${zahlDe(rir)} Wiederholungen im Tank`;
-}
-
-function keinTraining() {
-  const { blockPlan } = blockInfo();
-  const tag = naechsteTag(blockPlan, store.alle('einheiten'));
-  const name = blockPlan.find((p) => p.tag === tag)?.tagName || '';
-  return `<header class="head" style="--c:${FARBE}"><span class="kicker">// TRAINING</span><h1>Bereit?</h1><span class="sub">Nächste Einheit: Tag ${esc(tag || '–')} · ${esc(name)}</span></header>
-    ${fitnessNav('training')}
-    <section class="card">
-      ${leer('Gerade läuft kein Training. Starte die nächste Einheit, dann führt dich die App Übung für Übung durch.')}
-      ${tag ? `<button class="btn big" type="button" data-action="training-start">Tag ${esc(tag)} starten</button>` : ''}
-    </section>`;
-}
-
-export function viewTraining() {
+export function viewEinheit() {
   const s = ladeSitzung();
-  if (!s || !s.zeilen || !s.zeilen.length) return keinTraining();
+  if (!s) {
+    return `<header class="head"><span class="kicker">// TRAINING</span><h1>Kein Training</h1><span class="sub">GERADE LÄUFT NICHTS</span></header>
+      <section class="card"><p class="hint">Starte ein Training über einen deiner Pläne.</p><a class="btn" href="#/training">ZU DEN PLÄNEN ${icon('pfeil', 18)}</a></section>`;
+  }
   const idx = Math.min(Math.max(0, s.idx || 0), s.zeilen.length - 1);
   const z = s.zeilen[idx];
   const u = uebungVon(z.uebungId);
-  const gym = aktiverGym();
-  const letzte = z.letzte
-    ? `LETZTES MAL · ${z.letzte.saetze}×${z.letzte.wdh} · ${zahlDe(z.letzte.gewicht)} KG${z.letzte.rpe ? ` · RPE ${zahlDe(z.letzte.rpe)}` : ''}`
-    : 'ERSTES MAL';
+  const cur = z.saetze.findIndex((x) => !x.done);
+  const letzte = idx === s.zeilen.length - 1;
 
-  const foto = `<div class="hero hero-foto" style="--c:${FARBE}">
-      ${u.bild ? `<img src="${esc(u.bild)}" alt="${esc(u.name)}" loading="lazy">` : ''}
-      <span class="hero-label">${esc(letzte)}</span>
-      <div class="hero-actions">
-        <a class="mini on" href="#/uebung/${esc(u.id)}">Anleitung</a>
-        <button class="mini" type="button" data-action="tauschen-zeigen" aria-expanded="${s.tauschen ? 'true' : 'false'}">⇄ Tauschen</button>
+  const segmente = s.zeilen
+    .map((x, i) => `<span class="${fertigeSaetze(x) === x.saetze.length ? 'voll' : i === idx ? 'jetzt' : ''}"></span>`)
+    .join('');
+
+  const vorschlag = `<div class="card vorschlag">
+      <div class="kv"><span class="label akzent">VORSCHLAG</span><b class="gross-zahl">${z.vorschlag != null && z.vorschlag !== '' ? `${esc(zahl(z.vorschlag))} kg` : '–'}</b></div>
+      <p>${esc(z.text)}</p>
+    </div>`;
+
+  const zeilen = z.saetze
+    .map((x, i) => {
+      const zustand = x.done ? 'fertig' : i === cur ? 'jetzt' : 'offen';
+      return `<div class="satz ${zustand}">
+        <span class="satz-nr">${i + 1}</span>
+        <input type="text" inputmode="decimal" value="${esc(x.kg === '' ? '' : zahl(x.kg, 2))}" placeholder="kg" data-change="satz-kg" data-i="${i}" aria-label="Satz ${i + 1} Gewicht in kg">
+        <input type="text" inputmode="numeric" value="${esc(x.wdh)}" data-change="satz-wdh" data-i="${i}" aria-label="Satz ${i + 1} Wiederholungen">
+        <button class="ok ${x.done ? 'an' : ''}" type="button" data-action="satz-ok" data-i="${i}" aria-pressed="${x.done}" aria-label="Satz ${i + 1} ${x.done ? 'wieder öffnen' : 'abhaken'}">${icon('haken', 20)}</button>
+      </div>`;
+    })
+    .join('');
+
+  const uebersicht = s.zeilen
+    .map((x, i) => {
+      const ux = uebungVon(x.uebungId);
+      return `<button class="zeile-btn ${i === idx ? 'aktiv' : ''}" type="button" data-action="uebung-springen" data-i="${i}">${daumen(ux)}<span class="grow">${esc(ux.name)}</span><span class="mono ${fertigeSaetze(x) === x.saetze.length ? 'akzent' : ''}">${fertigeSaetze(x)}/${x.saetze.length}</span></button>`;
+    })
+    .join('');
+
+  return `<header class="head kompakt">
+      <div class="kv">
+        <a class="zurueck" href="#/training" aria-label="Zurück zu den Plänen">${icon('links', 22)}</a>
+        <span class="kicker grow">// ${esc(s.planName.toUpperCase())}</span>
+        <span class="uhr"><i aria-hidden="true"></i><span data-uhr="seit" data-start="${esc(s.start)}">0:00</span></span>
       </div>
-    </div>`;
-
-  const geraetFehlt = !hatGeraet(u, gym)
-    ? `<section class="card warn"><p class="hint">${esc(u.geraet)} fehlt im ${esc(gym.name)}. Tipp auf «Tauschen» für eine passende Alternative.</p></section>`
-    : '';
-
-  let tausch = '';
-  if (s.tauschen) {
-    const imTraining = new Set(s.zeilen.map((x) => x.uebungId));
-    const alternativen = pool()
-      .filter((x) => x.id !== u.id && !imTraining.has(x.id) && x.gruppe === u.gruppe && (x.typ === 'Zusatz' || x.typ === 'Haupt') && x.bild && hatGeraet(x, gym))
-      .slice(0, 6);
-    tausch = `<section class="card">
-      <span class="label">Tauschen gegen · gleiche Muskelgruppe, im ${esc(gym.name)} möglich</span>
-      ${alternativen.length
-        ? alternativen.map((x) => `<button class="row row-btn" type="button" data-action="tauschen" data-id="${esc(x.id)}">${vorschau(x)}<span class="grow"><b>${esc(x.name)}</b><span class="hint">${esc(x.geraet)}</span></span><span class="tag-mini">wählen</span></button>`).join('')
-        : leer('Keine Alternative im Pool. Im Pool kannst du neue Übungen aus der Datenbank holen.')}
-    </section>`;
-  }
-
-  let hauptteil = '';
-  if (z.typ === 'Ausdauer') {
-    hauptteil = `<section class="card">
-      <span class="label">Ausdauer</span>
-      <label class="field">Minuten<input type="number" inputmode="numeric" value="${esc(z.minuten)}" data-change="cardio-min"></label>
-      <button class="btn ${z.erledigt ? '' : 'ghost'}" type="button" data-action="cardio-ok">${z.erledigt ? '✓ Erledigt' : 'Als erledigt markieren'}</button>
-    </section>`;
-  } else {
-    const cur = aktuellerSatz(z);
-    const zeilen = z.saetze
-      .map((x, i) => {
-        const istCur = i === cur;
-        const rpe = x.rpe != null ? zahlDe(x.rpe) : istCur ? zahlDe(s.pick) : '–';
-        return `<div class="satz ${istCur ? 'cur' : ''} ${x.done ? 'fertig' : ''}">
-          <span class="mono">${i + 1}</span>
-          <input type="number" step="0.5" inputmode="decimal" value="${esc(x.kg)}" data-change="satz-kg" data-i="${i}" aria-label="Satz ${i + 1} kg">
-          <input type="number" inputmode="numeric" value="${esc(x.wdh)}" data-change="satz-wdh" data-i="${i}" aria-label="Satz ${i + 1} Wiederholungen">
-          <span class="mono rpe">${esc(rpe)}</span>
-          <button class="ok ${x.done ? 'on' : ''}" type="button" data-action="satz-ok" data-i="${i}" aria-label="Satz ${i + 1} ${x.done ? 'als offen markieren' : 'abschliessen'}">✓</button>
-        </div>`;
-      })
-      .join('');
-    const chips = RPE_WERTE.map(
-      (v) => `<button type="button" class="rpe-chip ${v === s.pick ? 'on' : ''}" data-action="rpe" data-val="${v}" aria-pressed="${v === s.pick}">${zahlDe(v)}</button>`
-    ).join('');
-    hauptteil = `<section class="card">
-        <div class="satz satz-kopf"><span>Satz</span><span>kg</span><span>Wdh</span><span>RPE</span><span>OK</span></div>
-        ${zeilen}
-        <div class="satz-aktionen">
-          <button class="mini" type="button" data-action="satz-plus">+ Satz</button>
-          <button class="mini" type="button" data-action="satz-minus">− Satz</button>
-        </div>
-      </section>
-      <section class="card">
-        <span class="label">RPE für Satz ${cur >= 0 ? cur + 1 : z.saetze.length}</span>
-        <div class="rpe-chips">${chips}</div>
-        <p class="hint">${esc(rirText(s.pick))}</p>
-      </section>
-      <section class="card coach" style="--c:${FARBE}"><span class="label">Coach</span><p>${esc(z.text)}</p></section>`;
-  }
-
-  const letzteUebung = idx === s.zeilen.length - 1;
-  const leiste = `<div class="leiste">
-      <div class="pause"><span aria-hidden="true">⏱</span><span data-uhr="pause" data-bis="${esc(s.pauseBis || 0)}">Pause –</span></div>
-      ${idx > 0 ? '<button class="btn ghost" type="button" data-action="uebung-zurueck" aria-label="Vorherige Übung">←</button>' : ''}
-      ${letzteUebung
-        ? '<button class="btn" type="button" data-action="training-ende">Training beenden</button>'
-        : '<button class="btn" type="button" data-action="uebung-weiter">Nächste Übung →</button>'}
-    </div>`;
-
-  const uebersicht = `<section class="card">
-      <span class="label">Heute · Tag ${esc(s.tag)} · ${esc(s.tagName)}</span>
-      ${s.zeilen
-        .map((x, i) => {
-          const ux = uebungVon(x.uebungId);
-          const fertig = x.typ === 'Ausdauer' ? x.erledigt : x.saetze.length && x.saetze.every((y) => y.done);
-          const zahl = x.typ === 'Ausdauer' ? (x.erledigt ? '✓' : '–') : `${x.saetze.filter((y) => y.done).length}/${x.saetze.length}`;
-          return `<button class="row row-btn ${i === idx ? 'aktiv' : ''}" type="button" data-action="uebung-springen" data-i="${i}">${vorschau(ux)}<span class="grow"><b>${esc(ux.name)}</b></span><span class="mono ${fertig ? 'ok-text' : ''}">${zahl}</span></button>`;
-        })
-        .join('')}
-      <button class="link-btn" type="button" data-action="training-abbrechen">Training abbrechen</button>
-    </section>`;
-
-  return `<header class="head" style="--c:${FARBE}">
-      <span class="kicker">// Training läuft · <span data-uhr="seit" data-start="${esc(s.start)}">0:00</span></span>
+      <div class="segmente" aria-hidden="true">${segmente}</div>
+      <span class="sub">ÜBUNG ${idx + 1} VON ${s.zeilen.length} · ≈ ${esc(zahl(kcalBisher(s), 0))} KCAL BISHER</span>
       <h1>${esc(u.name)}</h1>
-      <span class="sub">Übung ${idx + 1}/${s.zeilen.length} · ${esc(zielText(z))}</span>
+      <span class="sub">${esc([u.gruppe, u.geraet].filter(Boolean).join(' · ').toUpperCase())} · ZIEL ${z.saetze.length} × ${esc(z.zielWdh)}</span>
     </header>
-    ${fitnessNav('training')}
-    ${foto}
-    ${geraetFehlt}
-    ${tausch}
-    ${hauptteil}
-    ${leiste}
-    ${uebersicht}`;
+    <a href="#/uebung/${esc(u.id)}" class="zeichnung-link" aria-label="Anleitung für ${esc(u.name)}">${zeichnung(u)}</a>
+    ${vorschlag}
+    <section class="card saetze">
+      <div class="satz kopf"><span>SATZ</span><span>KG</span><span>WDH</span><span></span></div>
+      ${zeilen}
+      <div class="satz-knoepfe">
+        <button class="btn klein ghost" type="button" data-action="satz-plus">${icon('plus', 16)} SATZ</button>
+        <button class="btn klein ghost" type="button" data-action="satz-minus">${icon('minus', 16)} SATZ</button>
+        <span class="hint grow rechts">≈ ${esc(zahl(kcalUebung(u, fertigeSaetze(z), kg()), 0))} kcal</span>
+      </div>
+    </section>
+    <div class="leiste">
+      ${idx > 0 ? `<button class="btn ghost quadrat" type="button" data-action="uebung-zurueck" aria-label="Vorherige Übung">${icon('links', 20)}</button>` : ''}
+      ${letzte
+        ? `<button class="btn" type="button" data-action="training-ende">TRAINING BEENDEN ${icon('haken', 18)}</button>`
+        : `<button class="btn" type="button" data-action="uebung-weiter">NÄCHSTE ÜBUNG ${icon('pfeil', 18)}</button>`}
+    </div>
+    <section class="card">
+      <span class="label">HEUTE IM PLAN</span>
+      <div class="liste">${uebersicht}</div>
+      <div class="kv knoepfe-unten">
+        <button class="link" type="button" data-action="training-abbrechen">ABBRECHEN</button>
+        ${letzte ? '' : `<button class="link akzent" type="button" data-action="training-ende">JETZT BEENDEN</button>`}
+      </div>
+    </section>`;
 }
 
 // ---------- Aktionen ----------
@@ -208,170 +159,113 @@ function mitSitzung(fn, neuZeichnen = true) {
   return s;
 }
 
-const aktuelleZeile = (s) => s.zeilen[Math.min(s.idx || 0, s.zeilen.length - 1)];
+const aktuelle = (s) => s.zeilen[Math.min(s.idx || 0, s.zeilen.length - 1)];
+
+export async function beenden() {
+  const s = ladeSitzung();
+  if (!s) return null;
+  const datum = iso();
+  const einheitId = store.neueId();
+  const saetze = [];
+  for (const z of s.zeilen) {
+    z.saetze
+      .filter((x) => x.done)
+      .forEach((x, i) =>
+        saetze.push({ datum, einheitId, planId: s.planId, uebungId: z.uebungId, satz: i + 1, zielWdh: z.zielWdh, wdh: leseZahl(x.wdh), gewicht: leseZahl(x.kg) })
+      );
+  }
+  const minuten = Math.max(1, Math.round((Date.now() - Number(s.start)) / 60000));
+  const kcal = kcalBisher(s);
+  speichere(null);
+  if (saetze.length) await store.speichernViele('training', saetze);
+  const einheit = { id: einheitId, datum, planId: s.planId, planName: s.planName, minuten, kcal, saetze: saetze.length };
+  await store.speichern('einheiten', einheit);
+  return einheit;
+}
 
 export const aktionen = {
-  async 'training-start'(el) {
-    const alt = ladeSitzung();
-    const tag = el.dataset.tag || '';
-    if (!alt || (tag && alt.tag !== tag)) {
-      if (alt && !confirm(`Es läuft noch Tag ${alt.tag}. Verwerfen und Tag ${tag} starten?`)) return;
-      speichere(neueSitzung(tag));
-    }
-    if (location.hash === '#/training') store.aktualisieren();
-    else location.hash = '#/training';
-  },
-
   async 'satz-ok'(el) {
     mitSitzung((s) => {
-      const z = aktuelleZeile(s);
+      const z = aktuelle(s);
       const i = Number(el.dataset.i);
       const satz = z.saetze[i];
       if (!satz) return;
-      if (satz.done) {
-        satz.done = false;
-        satz.rpe = null;
-        return;
-      }
-      satz.done = true;
-      if (satz.rpe == null) satz.rpe = s.pick;
+      satz.done = !satz.done;
+      // Gewicht des fertigen Satzes für den nächsten übernehmen, wenn dort noch keins steht
       const naechster = z.saetze[i + 1];
-      if (naechster && !naechster.done && satz.kg !== '') naechster.kg = naechster.kg === '' ? satz.kg : naechster.kg;
-      s.pauseBis = Date.now() + (z.typ === 'Haupt' ? 180 : 90) * 1000;
-    });
-  },
-
-  async rpe(el) {
-    mitSitzung((s) => {
-      s.pick = Number(el.dataset.val);
-      const z = aktuelleZeile(s);
-      const cur = z.saetze ? aktuellerSatz(z) : -1;
-      if (cur >= 0) z.saetze[cur].rpe = s.pick;
+      if (satz.done && naechster && !naechster.done && naechster.kg === '' && satz.kg !== '') naechster.kg = satz.kg;
     });
   },
 
   async 'satz-kg'(el) {
     mitSitzung((s) => {
-      const satz = aktuelleZeile(s).saetze[Number(el.dataset.i)];
-      if (satz) satz.kg = el.value === '' ? '' : Number(el.value);
-    }, false);
+      const z = aktuelle(s);
+      const i = Number(el.dataset.i);
+      const satz = z.saetze[i];
+      if (!satz) return;
+      satz.kg = String(el.value).trim() === '' ? '' : leseZahl(el.value);
+      // Spätere offene Sätze ohne Gewicht bekommen dasselbe Gewicht
+      if (satz.kg !== '') z.saetze.slice(i + 1).forEach((x) => { if (!x.done && x.kg === '') x.kg = satz.kg; });
+    });
   },
 
   async 'satz-wdh'(el) {
     mitSitzung((s) => {
-      const satz = aktuelleZeile(s).saetze[Number(el.dataset.i)];
-      if (satz) satz.wdh = Number(el.value) || 0;
+      const satz = aktuelle(s).saetze[Number(el.dataset.i)];
+      if (satz) satz.wdh = Math.max(0, Math.round(leseZahl(el.value)));
     }, false);
   },
 
   async 'satz-plus'() {
     mitSitzung((s) => {
-      const z = aktuelleZeile(s);
-      const vorlage = z.saetze[z.saetze.length - 1] || { kg: '', wdh: z.ziel ? z.ziel.wdh : 5 };
-      z.saetze.push({ kg: vorlage.kg, wdh: vorlage.wdh, rpe: null, done: false });
+      const z = aktuelle(s);
+      const vorlage = z.saetze[z.saetze.length - 1] || { kg: '', wdh: z.zielWdh };
+      if (z.saetze.length < 12) z.saetze.push({ kg: vorlage.kg, wdh: vorlage.wdh, done: false });
     });
   },
 
   async 'satz-minus'() {
     mitSitzung((s) => {
-      const z = aktuelleZeile(s);
-      const letzte = z.saetze[z.saetze.length - 1];
-      if (letzte && !letzte.done && z.saetze.length > 1) z.saetze.pop();
-    });
-  },
-
-  async 'cardio-min'(el) {
-    mitSitzung((s) => {
-      aktuelleZeile(s).minuten = Number(el.value) || 0;
-    }, false);
-  },
-
-  async 'cardio-ok'() {
-    mitSitzung((s) => {
-      const z = aktuelleZeile(s);
-      z.erledigt = !z.erledigt;
+      const z = aktuelle(s);
+      const letzter = z.saetze[z.saetze.length - 1];
+      if (letzter && !letzter.done && z.saetze.length > 1) z.saetze.pop();
     });
   },
 
   async 'uebung-weiter'() {
     mitSitzung((s) => {
       s.idx = Math.min((s.idx || 0) + 1, s.zeilen.length - 1);
-      s.tauschen = false;
     });
   },
 
   async 'uebung-zurueck'() {
     mitSitzung((s) => {
       s.idx = Math.max((s.idx || 0) - 1, 0);
-      s.tauschen = false;
     });
   },
 
   async 'uebung-springen'(el) {
     mitSitzung((s) => {
-      s.idx = Number(el.dataset.i) || 0;
-      s.tauschen = false;
+      s.idx = Math.max(0, Math.min(Number(el.dataset.i) || 0, s.zeilen.length - 1));
     });
-  },
-
-  async 'tauschen-zeigen'() {
-    mitSitzung((s) => {
-      s.tauschen = !s.tauschen;
-    });
-  },
-
-  async tauschen(el) {
-    const { blockPlan, phase } = blockInfo();
-    mitSitzung((s) => {
-      const z = aktuelleZeile(s);
-      const planZeile = blockPlan.find((p) => p.id === z.planId) || { saetze: 3, wdh: 10, startgewicht: 0 };
-      s.zeilen[s.idx || 0] = bereiteZeile({ ...planZeile, startgewicht: 0 }, el.dataset.id, phase);
-      s.tauschen = false;
-    });
-    toast('Übung getauscht. Nur für heute, der Plan bleibt gleich.');
   },
 
   async 'training-abbrechen'() {
     if (!confirm('Training abbrechen? Die Sätze von heute werden nicht gespeichert.')) return;
     speichere(null);
+    location.hash = '#/training';
     store.aktualisieren();
   },
 
   async 'training-ende'() {
     const s = ladeSitzung();
     if (!s) return;
-    const datum = iso();
-    const saetze = [];
-    let metSumme = 0;
-    let anzahl = 0;
-    for (const z of s.zeilen) {
-      const u = uebungVon(z.uebungId);
-      if (z.typ === 'Ausdauer') {
-        if (z.erledigt) {
-          metSumme += Number(u.met) || 0;
-          anzahl += 1;
-        }
-        continue;
-      }
-      const fertig = z.saetze.filter((x) => x.done);
-      if (fertig.length) {
-        metSumme += Number(u.met) || 0;
-        anzahl += 1;
-      }
-      fertig.forEach((x, i) =>
-        saetze.push({ datum, uebungId: z.uebungId, satz: i + 1, zielWdh: z.ziel.wdh, wdh: Number(x.wdh) || 0, gewicht: Number(x.kg) || 0, rpe: Number(x.rpe) || 0 })
-      );
-    }
-    if (!saetze.length && !anzahl) {
-      if (!confirm('Noch kein Satz abgehakt. Trotzdem beenden?')) return;
-    }
-    const minuten = Math.max(1, Math.round((Date.now() - Number(s.start)) / 60000));
-    const wert = kcal(anzahl ? metSumme / anzahl : 5, kg(), minuten);
-    speichere(null);
-    if (saetze.length) await store.speichernViele('training', saetze);
-    await store.speichern('einheiten', { datum, tag: s.tag, minuten, kcal: wert, notiz: '' });
-    location.hash = '#/fortschritt';
-    toast(`Training gespeichert · ${minuten} min · ca. ${wert} kcal`);
+    const fertig = s.zeilen.reduce((n, z) => n + fertigeSaetze(z), 0);
+    if (!fertig && !confirm('Noch kein Satz abgehakt. Trotzdem beenden?')) return;
+    if (fertig && s.zeilen.some((z) => fertigeSaetze(z) < z.saetze.length) && !confirm('Noch nicht alle Sätze abgehakt. Training trotzdem beenden und speichern?')) return;
+    const e = await beenden();
+    location.hash = '#/training';
+    toast(`Gespeichert · ${e.saetze} Sätze · ${e.minuten} min · ≈ ${zahl(e.kcal, 0)} kcal`);
   },
 };
 

@@ -1,141 +1,126 @@
-// Fitness · Heute: Gym wählen, Tagesplan mit Fotos und Gewichten, Coach-Vorschlag, Training starten.
+// Training: deine Pläne, Statistik (Bankdrücken, Kniebeuge, Kreuzheben), diese Woche.
 import * as store from '../store.js';
-import { naechsteTag, zielFuer, zielGewicht } from '../logic.js';
-import { GERAETE } from '../seed.js';
-import { kopf, esc, leer, toast } from '../ui.js';
-import { FARBE, uebungVon, blockInfo, gyms, aktiverGym, gymGeraete, hatGeraet, fitnessNav, vorschau, zahlDe } from './fit.js';
-import { ladeSitzung } from './training.js';
+import { zahl, aktuellesGewicht, gewichtSerie, wochenStatistik, naechsterPlan, zuletztProPlan, zuletztText, kcalUebung, minutenFuer, WOCHENTAG } from '../logic.js';
+import { esc, toast } from '../ui.js';
+import { BIG3, uebungVon } from '../uebungsdb.js';
+import * as plan from '../plan.js';
+import { kg, icon, daumen, linie } from './fit.js';
+import { ladeSitzung, starte } from './training.js';
 
-let aktivTag = null;
-let gymForm = ''; // '' = zu, 'neu' oder die Gym-ID zum Bearbeiten
-
-function gymKarte() {
-  const aktiv = aktiverGym();
-  const chips = gyms()
-    .map((g) => `<button type="button" class="gym-btn ${g.id === aktiv.id ? 'on' : ''}" data-action="gym-waehlen" data-id="${esc(g.id)}" aria-pressed="${g.id === aktiv.id}">${esc(g.name)}</button>`)
-    .join('');
-  let form = '';
-  if (gymForm) {
-    const g = gymForm === 'neu' ? { id: '', name: '', geraete: GERAETE.join(',') } : gyms().find((x) => x.id === gymForm) || aktiv;
-    const hat = new Set(gymGeraete(g));
-    form = `<form data-form="gym-speichern" class="stack">
-      <input type="hidden" name="id" value="${esc(g.id)}">
-      <label class="field">Name<input name="name" required value="${esc(g.name)}" placeholder="z. B. Zweitgym"></label>
-      <fieldset class="geraete"><legend class="label">Geräte in diesem Gym</legend>
-        ${GERAETE.map((x) => `<label class="geraet-check"><input type="checkbox" name="geraet" value="${esc(x)}" ${hat.has(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}
-      </fieldset>
-      <div class="zeile2">
-        <button class="btn" type="submit">Gym speichern</button>
-        <button class="btn ghost" type="button" data-action="gym-form" data-id="">Abbrechen</button>
-      </div>
-    </form>`;
-  }
-  return `<section class="card">
-    <div class="kv"><span class="label">Gym · Geräte für den Plan</span><button class="mini" type="button" data-action="gym-form" data-id="${esc(aktiv.id)}">Geräte anpassen</button></div>
-    <div class="segs">${chips}<button type="button" class="gym-btn plus" data-action="gym-form" data-id="neu" aria-label="Gym hinzufügen">+</button></div>
-    ${form}
-  </section>`;
+function kachel({ id, kurz }) {
+  const training = store.alle('training');
+  const a = aktuellesGewicht(id, training);
+  const serie = gewichtSerie(id, training, 8).map((x) => x.kg);
+  const diff = a && a.diff != null
+    ? `<small class="${a.diff > 0 ? 'akzent' : ''}">${a.diff > 0 ? '+' : ''}${esc(zahl(a.diff))} kg</small>`
+    : `<small>${a ? 'erstes Training' : 'noch keine Daten'}</small>`;
+  return `<a class="kachel" href="#/verlauf/${esc(id)}">
+    <span class="label">${esc(kurz.toUpperCase())}</span>
+    <b>${a ? `${esc(zahl(a.kg))}<span class="einheit"> kg</span>` : '–'}</b>
+    ${diff}
+    <span class="mini-linie">${linie(serie, { breite: 100, hoehe: 28, achse: false, label: `${kurz}: Verlauf` })}</span>
+  </a>`;
 }
 
-export function viewFitness() {
-  const { blockPlan, block, phase, wocheAnzeige } = blockInfo();
+function planKarte(p, gross, zuletzt) {
+  const zeilen = plan.zeilenVon(p.id);
+  const uebungen = zeilen.map((z) => uebungVon(z.uebungId));
+  const saetze = zeilen.reduce((s, z) => s + (Number(z.saetze) || 0), 0);
+  const kcal = zeilen.reduce((s, z, i) => s + kcalUebung(uebungen[i], z.saetze, kg()), 0);
+  const meta = `${zeilen.length} ${zeilen.length === 1 ? 'Übung' : 'Übungen'} · ${zuletztText(zuletzt)}`;
+  const nr = `PLAN ${plan.nummer(p.id)}`;
+  if (!gross) {
+    return `<div class="card plan-kompakt">
+      <span class="label">${esc(nr)}</span>
+      <div class="plan-zeile">
+        <a class="plan-link" href="#/plan/${esc(p.id)}"><b class="plan-name">${esc(p.name)}</b><span class="hint">${esc(meta)}</span></a>
+        ${zeilen.length ? `<button class="rund" type="button" data-action="training-start" data-id="${esc(p.id)}" aria-label="${esc(p.name)} starten">${icon('play', 18)}</button>` : ''}
+      </div>
+    </div>`;
+  }
+  const bilder = uebungen.slice(0, 4).map((u) => daumen(u)).join('');
+  const mehr = uebungen.length > 4 ? `<span class="thumb mehr">+${uebungen.length - 4}</span>` : '';
+  return `<div class="card plan-gross ecken akzent">
+    <div class="kv"><span class="label">${esc(nr)}</span><span class="marke">ALS NÄCHSTES</span></div>
+    <a class="plan-link" href="#/plan/${esc(p.id)}">
+      <span class="grow"><b class="plan-name gross">${esc(p.name)}</b><span class="hint">${esc(meta)}</span></span>${icon('rechts')}
+    </a>
+    ${zeilen.length
+      ? `<div class="daumen-reihe">${bilder}${mehr}</div>
+         <span class="label">≈ ${esc(minutenFuer(saetze))} MIN · ≈ ${esc(zahl(kcal, 0))} KCAL · ${esc(saetze)} SÄTZE</span>
+         <button class="btn" type="button" data-action="training-start" data-id="${esc(p.id)}">TRAINING STARTEN ${icon('play', 18)}</button>`
+      : `<p class="hint">Noch keine Übungen. Tippe auf den Plan und füge Übungen aus dem Pool hinzu.</p>
+         <a class="btn ghost" href="#/plan/${esc(p.id)}">ÜBUNGEN HINZUFÜGEN</a>`}
+  </div>`;
+}
+
+export function viewTraining() {
+  const heute = new Date();
+  const liste = plan.plaene();
   const einheiten = store.alle('einheiten');
-  const training = store.alle('training');
-  const tage = [...new Set(blockPlan.map((p) => p.tag))].sort();
-  const naechster = naechsteTag(blockPlan, einheiten);
-  const tag = aktivTag && tage.includes(aktivTag) ? aktivTag : naechster;
-  const zeilen = blockPlan.filter((p) => p.tag === tag).sort((a, b) => a.reihenfolge - b.reihenfolge);
-  const tagName = zeilen[0] ? zeilen[0].tagName : '';
-  const gym = aktiverGym();
-  const sitzung = ladeSitzung();
-  const jetzt = new Date();
-  const datum = jetzt.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  const zuletzt = zuletztProPlan(einheiten);
+  const naechster = naechsterPlan(liste, einheiten);
+  const woche = wochenStatistik(einheiten, store.alle('training'), heute);
+  const s = ladeSitzung();
+  const letzte = [...einheiten].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
 
-  let minuten = 0;
-  let coach = '';
-  const rows = zeilen
-    .map((z, i) => {
-      const u = uebungVon(z.uebungId);
-      let ziel = '';
-      let gewicht = '';
-      if (u.typ === 'Ausdauer') {
-        minuten += Number(z.dauer) || 30;
-        ziel = `${z.dauer || 30} min locker`;
-      } else {
-        const zz = zielFuer(u, z, phase);
-        const zg = zielGewicht({ uebung: u, planZeile: z, training, ziel: zz });
-        minuten += zz.saetze * 3;
-        ziel = `${zz.saetze}×${zz.wdh} · RPE ${zahlDe(zz.rpe)}`;
-        gewicht = zg.gewicht != null ? `${zahlDe(zg.gewicht)} kg` : '';
-        if (!coach && u.typ === 'Haupt') coach = `${u.name}: ${zg.text}`;
-      }
-      const fehlt = hatGeraet(u, gym) ? '' : '<span class="pill grau">Gerät fehlt</span>';
-      return `<a class="plan-zeile" href="#/uebung/${esc(u.id)}">
-        ${vorschau(u)}
-        <span class="grow"><b>${esc(u.name)}</b><span class="mono klein">${esc(ziel)}</span></span>
-        ${fehlt}<span class="mono ${i === 0 ? 'akzent' : ''}">${esc(gewicht)}</span>
-      </a>`;
-    })
-    .join('');
-
-  const tagChips = tage
-    .map((t) => `<button type="button" class="chip ${t === tag ? 'on' : ''}" data-action="tag" data-val="${esc(t)}">Tag ${esc(t)}</button>`)
-    .join('');
-
-  const laeuft = sitzung && sitzung.tag === tag;
-  const startKnopf = zeilen.length
-    ? `<button class="btn big" type="button" data-action="training-start" data-tag="${esc(tag)}">${laeuft ? 'Training fortsetzen →' : 'Training starten →'}</button>`
+  const laeuft = s
+    ? `<a class="card laeuft ecken akzent" href="#/einheit">
+        <span class="label akzent">TRAINING LÄUFT · <span data-uhr="seit" data-start="${esc(s.start)}">0:00</span></span>
+        <span class="plan-zeile"><b class="plan-name">${esc(s.planName)}</b><span class="weiter">WEITER ${icon('pfeil', 18)}</span></span>
+      </a>`
     : '';
 
-  const phaseText = `Phase ${phase.name} (Woche ${wocheAnzeige} von 12): ${phase.name === 'Aufbau' ? 'mehr Wiederholungen, mittleres Gewicht' : phase.name === 'Kraft' ? 'weniger Wiederholungen, schwerer' : phase.name === 'Peak' ? 'wenige schwere Wiederholungen' : 'leichter, danach neue Bestwerte schätzen'}.`;
+  const plaeneHtml = liste.length
+    ? [...liste]
+        .sort((a, b) => (a.id === naechster ? -1 : b.id === naechster ? 1 : 0))
+        .map((p) => planKarte(p, p.id === naechster, zuletzt.get(p.id)))
+        .join('')
+    : `<div class="card ecken akzent">
+        <span class="label">LOS GEHT'S</span>
+        <p>Noch kein Plan. Bau dir einen eigenen Plan aus dem Übungspool, oder starte mit den drei Grundübungen.</p>
+        <button class="btn" type="button" data-action="plan-starter">PLAN MIT GRUNDÜBUNGEN ${icon('plus', 18)}</button>
+      </div>`;
 
-  return `${kopf(`Fitness · ${datum}`, 'Heute', `Block ${block} · ${phase.name} · Woche ${wocheAnzeige}/12`, FARBE)}
-    ${fitnessNav('fitness')}
-    ${gymKarte()}
-    <div class="chips" style="--c:${FARBE}">${tagChips}</div>
-    <section class="card">
-      <div class="kv"><span class="label">Tag ${esc(tag || '–')} · ${esc(tagName)}</span><span class="label akzent">${zeilen.length} Übungen · ~${minuten} min</span></div>
-      ${rows || leer(blockPlan.length ? 'Für diesen Tag gibt es noch keine Übungen.' : 'Noch kein Plan. Öffne Orbit einmal mit Netz, dann wird er aus der Übungsdatenbank gebaut.')}
+  return `<header class="head">
+      <span class="kicker">// TRAINING · ${esc(WOCHENTAG[heute.getDay()])} ${esc(heute.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' }))}</span>
+      <h1>Training</h1>
+      <span class="sub">${liste.length} ${liste.length === 1 ? 'PLAN' : 'PLÄNE'}${letzte ? ` · ZULETZT ${esc(zuletztText(letzte.datum, heute).toUpperCase())}` : ''}</span>
+    </header>
+    ${laeuft}
+    <section class="abschnitt">
+      <div class="kv"><span class="label">STATISTIK · AKTUELLES GEWICHT</span><a class="link" href="#/verlauf">ALLE ${icon('rechts', 14)}</a></div>
+      <div class="kacheln">${BIG3.map(kachel).join('')}</div>
+      <div class="woche card">
+        <div><b>${esc(woche.trainings)}</b><span class="label">TRAININGS</span></div>
+        <div><b>${esc(woche.saetze)}</b><span class="label">SÄTZE</span></div>
+        <div><b>${esc(zahl(woche.kcal, 0))}</b><span class="label">KCAL</span></div>
+        <span class="woche-titel label">DIESE WOCHE</span>
+      </div>
     </section>
-    <section class="card coach" style="--c:${FARBE}">
-      <span class="label">Coach · Vorschlag</span>
-      <p>${esc(phaseText)}</p>
-      ${coach ? `<p>${esc(coach)}</p>` : ''}
-    </section>
-    ${startKnopf}`;
+    <section class="abschnitt">
+      <span class="label">MEINE PLÄNE</span>
+      ${plaeneHtml}
+      <button class="btn gestrichelt" type="button" data-action="plan-neu">${icon('plus', 18)} NEUER PLAN</button>
+    </section>`;
 }
 
 export const aktionen = {
-  async tag(el) {
-    aktivTag = el.dataset.val;
-    store.aktualisieren();
+  async 'plan-neu'() {
+    const p = await plan.neuerPlan();
+    location.hash = `#/plan/${p.id}`;
   },
 
-  async 'gym-waehlen'(el) {
-    gymForm = '';
-    store.setEinstellungen({ gymId: el.dataset.id });
+  async 'plan-starter'() {
+    const p = await plan.neuerPlan('Grundübungen', BIG3.map((b) => ({ id: b.id, saetze: 3, wdh: 5 })));
+    toast('Plan «Grundübungen» erstellt');
+    location.hash = `#/plan/${p.id}`;
   },
 
-  async 'gym-form'(el) {
-    const id = el.dataset.id || '';
-    gymForm = gymForm === id ? '' : id;
-    store.aktualisieren();
+  async 'training-start'(el) {
+    starte(el.dataset.id);
   },
 };
 
-export const formulare = {
-  async 'gym-speichern'(form) {
-    const f = new FormData(form);
-    const name = String(f.get('name') || '').trim();
-    if (!name) throw new Error('Bitte einen Namen eintragen');
-    const geraete = f.getAll('geraet').map(String);
-    if (!geraete.length) throw new Error('Bitte mindestens ein Gerät wählen');
-    const id = String(f.get('id') || '') || `gym-${Date.now().toString(36)}`;
-    // Beim ersten eigenen Gym das Standard-Gym mitspeichern, damit es im Sheet steht
-    if (!store.alle('gyms').length && id !== 'gym-haupt') await store.speichern('gyms', { ...aktiverGym() });
-    await store.speichern('gyms', { id, name, geraete: geraete.join(',') });
-    gymForm = '';
-    store.setEinstellungen({ gymId: id });
-    toast(`${name} gespeichert`);
-  },
-};
+export const formulare = {};
+

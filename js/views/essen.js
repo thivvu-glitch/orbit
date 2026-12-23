@@ -1,8 +1,8 @@
-// Fitness · Essen: Tagesbilanz (Kalorien und Protein), Produkte per Barcode (Open Food Facts), von Hand eintragen.
+// Ernährung: Tagesbilanz (Kalorien und Protein), Produkte per Barcode (Open Food Facts), von Hand eintragen.
 import * as store from '../store.js';
 import { iso, zahl } from '../logic.js';
 import { kopf, esc, leer, toast } from '../ui.js';
-import { FARBE, kcalZiel, proteinZiel, fitnessNav } from './fit.js';
+import { FARBE, kcalZiel, proteinZiel } from './fit.js';
 
 const OFF = 'https://world.openfoodfacts.org/api/v2/product/';
 const bc = { status: '', code: '', produkt: null, fehler: '' };
@@ -70,8 +70,7 @@ export function viewEssen() {
     zuletzt.push(e);
   }
 
-  return `${kopf('Ernährung · heute', 'Essen', `Ziel ${zahl(kcalZiel(), 0)} kcal${training ? ` + ${zahl(training, 0)} kcal Training` : ''}`, FARBE)}
-    ${fitnessNav('essen')}
+  return `${kopf('Ernährung · heute', 'Ernährung', `Ziel ${zahl(kcalZiel(), 0)} kcal${training ? ` + ${zahl(training, 0)} kcal Training` : ''}`, FARBE)}
     <section class="card">
       <span class="label">Bilanz heute</span>
       <div class="bilanz">

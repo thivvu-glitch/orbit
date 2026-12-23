@@ -1,33 +1,100 @@
-// Plan: Blöcke aus der Vorlage bauen, mit den Antworten des Coachs (Schwächen, Zeit pro Einheit).
+// Trainingspläne: Daten anlegen, ändern, löschen. Die Ansicht dazu ist views/plan.js.
+// plaene: { id, name, pos }   plan: { id, planId, pos, uebungId, saetze, wdh }
 import * as store from './store.js';
-import { VORLAGE } from './seed.js';
-import { baueBlock, vorlageMitSchwaechen } from './logic.js';
-import { pool } from './views/fit.js';
+import { ALTE_IDS } from './uebungsdb.js';
 
-// Block 1 startet am 1. Januar 2027
-export const BLOCK_START = new Date(2027, 0, 1);
-
-export function coachVorlage() {
-  const e = store.getEinstellungen();
-  return vorlageMitSchwaechen(VORLAGE, e.schwaechen || [], e.minuten || 60);
+export function plaene() {
+  return [...store.alle('plaene')].sort((a, b) => (Number(a.pos) || 0) - (Number(b.pos) || 0));
 }
 
-// Zeilen für einen Block bauen, mit den aktuellen Coach-Antworten
-export function zeilenFuerBlock({ blockNr, start, geraete = null, datenPool = pool() }) {
-  return baueBlock({
-    vorlage: coachVorlage(),
-    pool: datenPool,
-    training: store.alle('training'),
-    blockNr,
-    start,
-    geraete,
+export function planVon(id) {
+  return store.alle('plaene').find((p) => p.id === id) || null;
+}
+
+export function zeilenVon(planId) {
+  return store
+    .alle('plan')
+    .filter((z) => z.planId === planId)
+    .sort((a, b) => (Number(a.pos) || 0) - (Number(b.pos) || 0));
+}
+
+export function nummer(planId) {
+  const i = plaene().findIndex((p) => p.id === planId);
+  return String(i + 1).padStart(2, '0');
+}
+
+export async function neuerPlan(name = '', uebungen = []) {
+  const liste = plaene();
+  const pos = liste.reduce((m, p) => Math.max(m, Number(p.pos) || 0), 0) + 1;
+  const plan = await store.speichern('plaene', { id: store.neueId(), name: name || `Plan ${liste.length + 1}`, pos });
+  if (uebungen.length) {
+    await store.speichernViele(
+      'plan',
+      uebungen.map((u, i) => ({ id: store.neueId(), planId: plan.id, pos: i + 1, uebungId: u.id, saetze: u.saetze || 3, wdh: u.wdh || 10 }))
+    );
+  }
+  return plan;
+}
+
+export async function umbenennen(planId, name) {
+  const p = planVon(planId);
+  if (!p) throw new Error('Plan nicht gefunden');
+  const neu = String(name || '').trim();
+  if (!neu || neu === p.name) return;
+  await store.speichern('plaene', { ...p, name: neu });
+}
+
+export async function uebungHinzufuegen(planId, uebungId, saetze = 3, wdh = 10) {
+  if (!planVon(planId)) throw new Error('Plan nicht gefunden');
+  const zeilen = zeilenVon(planId);
+  const pos = zeilen.reduce((m, z) => Math.max(m, Number(z.pos) || 0), 0) + 1;
+  return store.speichern('plan', {
+    id: store.neueId(),
+    planId,
+    pos,
+    uebungId,
+    saetze: Math.max(1, Math.min(10, Number(saetze) || 3)),
+    wdh: Math.max(1, Math.min(50, Number(wdh) || 10)),
   });
 }
 
-// Den ersten Block neu bauen, solange noch nichts trainiert ist. Gibt die Zahl der Zeilen zurück (0: nichts gebaut).
-export async function ersterBlockNeu() {
-  const zeilen = zeilenFuerBlock({ blockNr: 1, start: BLOCK_START });
-  if (!zeilen.length) return 0;
-  await store.ersetzeViele('plan', (p) => Number(p.block) === 1, zeilen);
-  return zeilen.length;
+export async function zeileAendern(zeilenId, feld, delta) {
+  const z = store.alle('plan').find((x) => x.id === zeilenId);
+  if (!z) return;
+  const grenzen = { saetze: [1, 10], wdh: [1, 50] };
+  const [min, max] = grenzen[feld];
+  const wert = Math.max(min, Math.min(max, (Number(z[feld]) || 0) + delta));
+  if (wert !== Number(z[feld])) await store.speichern('plan', { ...z, [feld]: wert });
+}
+
+export async function zeileVerschieben(zeilenId, richtung) {
+  const z = store.alle('plan').find((x) => x.id === zeilenId);
+  if (!z) return;
+  const zeilen = zeilenVon(z.planId);
+  const i = zeilen.findIndex((x) => x.id === zeilenId);
+  const j = i + richtung;
+  if (j < 0 || j >= zeilen.length) return;
+  const neu = zeilen.map((x, k) => ({ ...x, pos: k + 1 }));
+  [neu[i].pos, neu[j].pos] = [neu[j].pos, neu[i].pos];
+  await store.speichernViele('plan', [neu[i], neu[j]]);
+}
+
+export async function zeileEntfernen(zeilenId) {
+  await store.entfernen('plan', zeilenId);
+}
+
+export async function planLoeschen(planId) {
+  await store.ersetzeViele('plan', (z) => z.planId === planId, []);
+  await store.entfernen('plaene', planId);
+}
+
+// Beim Start: Daten aus früheren Versionen aufräumen (automatischer Coach-Plan, alte Übungs-Ids).
+export async function aufraeumen() {
+  if (store.alle('plan').some((z) => !z.planId)) await store.ersetzeViele('plan', (z) => !z.planId, []);
+  for (const u of store.alle('uebungen').filter((x) => x.dbId)) await store.entfernen('uebungen', u.id);
+  const umgestellt = store
+    .alle('training')
+    .filter((t) => ALTE_IDS[t.uebungId])
+    .map((t) => ({ ...t, uebungId: ALTE_IDS[t.uebungId] }));
+  if (umgestellt.length) await store.speichernViele('training', umgestellt);
 }
