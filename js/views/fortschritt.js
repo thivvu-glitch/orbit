@@ -5,15 +5,15 @@ import { esc } from '../ui.js';
 import { BIG3, uebungVon } from '../uebungsdb.js';
 import { icon, linie } from './fit.js';
 
-// Übungen mit Trainings, die zuletzt trainierten zuerst. Die drei Hauptübungen sind immer dabei.
+// Zuerst die drei Hauptübungen, dann alle anderen trainierten Übungen, die zuletzt trainierten zuerst.
 function trainierte() {
   const zuletzt = new Map();
   for (const t of store.alle('training')) {
     if (!zuletzt.has(t.uebungId) || zuletzt.get(t.uebungId) < t.datum) zuletzt.set(t.uebungId, t.datum);
   }
-  const ids = [...zuletzt.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => id);
-  for (const b of BIG3) if (!ids.includes(b.id)) ids.push(b.id);
-  return ids;
+  const haupt = BIG3.map((b) => b.id);
+  const andere = [...zuletzt.entries()].filter(([id]) => !haupt.includes(id)).sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => id);
+  return [...haupt, ...andere];
 }
 
 const datumKurz = (d) => parseIso(d).toLocaleDateString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit' }).toUpperCase();
