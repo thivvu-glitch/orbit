@@ -86,6 +86,7 @@ export function viewTraining() {
       <span class="kicker">// TRAINING · ${esc(WOCHENTAG[heute.getDay()])} ${esc(heute.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' }))}</span>
       <h1>Training</h1>
       <span class="sub">${liste.length} ${liste.length === 1 ? 'PLAN' : 'PLÄNE'}${letzte ? ` · ZULETZT ${esc(zuletztText(letzte.datum, heute).toUpperCase())}` : ''}</span>
+      ${store.wartend() ? `<a class="offline-hinweis" href="#/einstellungen">${store.wartend()} ${store.wartend() === 1 ? 'ÄNDERUNG WARTET' : 'ÄNDERUNGEN WARTEN'} AUFS NETZ</a>` : ''}
     </header>
     ${laeuft}
     <section class="abschnitt">

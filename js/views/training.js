@@ -67,6 +67,9 @@ export function starte(planId) {
 
 const fertigeSaetze = (z) => z.saetze.filter((x) => x.done).length;
 
+// Pause nach einem Satz: Grundübungen 2:30, alle anderen 1:30
+export const pauseSekunden = (u) => (u && u.art === 'Grundübung' ? 150 : 90);
+
 export function kcalBisher(s) {
   return s.zeilen.reduce((sum, z) => sum + kcalUebung(uebungVon(z.uebungId), fertigeSaetze(z), kg()), 0);
 }
@@ -124,6 +127,14 @@ export function viewEinheit() {
     </header>
     <a href="#/uebung/${esc(u.id)}" class="zeichnung-link" aria-label="Anleitung für ${esc(u.name)}">${zeichnung(u)}</a>
     ${vorschlag}
+    ${s.pause && s.pause.bis
+      ? `<div class="card pause ${Number(s.pause.bis) <= Date.now() ? 'vorbei' : ''}" role="timer" aria-label="Pause">
+          <span class="grow"><span class="label akzent">PAUSE</span><b class="pause-zeit" data-uhr="pause" data-bis="${esc(s.pause.bis)}">0:00</b></span>
+          <button class="btn klein ghost" type="button" data-action="pause-aendern" data-delta="-30" aria-label="Pause 30 Sekunden kürzer">−30</button>
+          <button class="btn klein ghost" type="button" data-action="pause-aendern" data-delta="30" aria-label="Pause 30 Sekunden länger">+30</button>
+          <button class="quadrat-icon rand" type="button" data-action="pause-weg" aria-label="Pause beenden">${icon('pfeil', 18)}</button>
+        </div>`
+      : ''}
     <section class="card saetze">
       <div class="satz kopf"><span>SATZ</span><span>KG</span><span>WDH</span><span></span></div>
       ${zeilen}
@@ -194,6 +205,9 @@ export const aktionen = {
       // Gewicht des fertigen Satzes für den nächsten übernehmen, wenn dort noch keins steht
       const naechster = z.saetze[i + 1];
       if (satz.done && naechster && !naechster.done && naechster.kg === '' && satz.kg !== '') naechster.kg = satz.kg;
+      // Pause starten, ausser nach dem allerletzten Satz des Trainings
+      const allesFertig = s.zeilen.every((x) => x.saetze.every((y) => y.done));
+      s.pause = satz.done && !allesFertig ? { bis: Date.now() + pauseSekunden(uebungVon(z.uebungId)) * 1000 } : null;
     });
   },
 
@@ -214,6 +228,20 @@ export const aktionen = {
       const satz = aktuelle(s).saetze[Number(el.dataset.i)];
       if (satz) satz.wdh = Math.max(0, Math.round(leseZahl(el.value)));
     }, false);
+  },
+
+  async 'pause-aendern'(el) {
+    mitSitzung((s) => {
+      if (!s.pause) return;
+      const neu = Number(s.pause.bis) + (Number(el.dataset.delta) || 0) * 1000;
+      s.pause.bis = Math.max(Date.now(), neu);
+    });
+  },
+
+  async 'pause-weg'() {
+    mitSitzung((s) => {
+      s.pause = null;
+    });
   },
 
   async 'satz-plus'() {

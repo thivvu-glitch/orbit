@@ -72,6 +72,85 @@ async function anfrage(action, payload = {}) {
   return daten;
 }
 
+// ---------- Warteschlange für Änderungen ohne Netz ----------
+// Klappt das Senden ans Sheet nicht, weil kein Netz da ist, bleibt die Änderung hier und geht später raus,
+// in der richtigen Reihenfolge. Fehler vom Sheet selbst (z. B. falsches Token) werden weiter gemeldet.
+const WARTE_KEY = 'alltag.warteschlange';
+let warteschlange = lade(WARTE_KEY, []);
+let sendetGerade = null;
+
+class NetzFehler extends Error {}
+
+export function wartend() {
+  return warteschlange.length;
+}
+
+async function senden(op) {
+  try {
+    return await anfrage(op.action, op.daten);
+  } catch (err) {
+    // fetch wirft TypeError, wenn das Netz fehlt; eine Antwort ohne JSON zählt auch als Netzproblem
+    if (err instanceof TypeError || err instanceof SyntaxError || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      throw new NetzFehler(err.message);
+    }
+    throw err;
+  }
+}
+
+// Wartende Änderungen senden. Gibt true zurück, wenn danach nichts mehr wartet.
+export async function nachsenden() {
+  if (!istRemote()) return true;
+  if (sendetGerade) return sendetGerade;
+  const lauf = (async () => {
+    try {
+      while (warteschlange.length) {
+        await senden(warteschlange[0]);
+        warteschlange.shift();
+        speichere(WARTE_KEY, warteschlange);
+      }
+      return true;
+    } catch (err) {
+      if (err instanceof NetzFehler) return false;
+      throw err;
+    }
+  })();
+  sendetGerade = lauf;
+  try {
+    return await lauf;
+  } finally {
+    // erst hier zurücksetzen: ein Lauf ohne Wartendes endet sofort und dürfte sonst hängen bleiben
+    if (sendetGerade === lauf) sendetGerade = null;
+    aktualisieren();
+  }
+}
+
+// Eine Änderung ans Sheet: zuerst Wartendes, dann diese. Ohne Netz kommt sie in die Warteschlange.
+async function ansSheet(action, daten) {
+  if (!istRemote()) return;
+  const op = { action, daten };
+  if (warteschlange.length && !(await nachsenden())) {
+    warteschlange.push(op);
+    speichere(WARTE_KEY, warteschlange);
+    aktualisieren();
+    return;
+  }
+  try {
+    await senden(op);
+  } catch (err) {
+    if (!(err instanceof NetzFehler)) throw err;
+    warteschlange.push(op);
+    speichere(WARTE_KEY, warteschlange);
+    aktualisieren();
+  }
+}
+
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('online', () => nachsenden().catch(() => {}));
+  setInterval(() => {
+    if (warteschlange.length) nachsenden().catch(() => {});
+  }, 60000);
+}
+
 // Beim Start: Cache laden, dann (falls eingerichtet) die Sheets-Daten holen.
 export async function init() {
   const cache = lade(CACHE_KEY, null);
@@ -82,12 +161,19 @@ export async function init() {
     return;
   }
   try {
+    // Zuerst wartende Änderungen senden. Klappt das nicht (kein Netz), bleibt die lokale Kopie.
+    if (!(await nachsenden())) {
+      aktualisieren();
+      return 'offline';
+    }
     const ergebnisse = await Promise.all(COLLECTIONS.map((c) => anfrage('list', { collection: c })));
     state = Object.fromEntries(COLLECTIONS.map((c, i) => [c, ergebnisse[i].rows]));
     lokalSpeichern();
     aktualisieren();
   } catch (err) {
     aktualisieren();
+    // Kein Netz: mit der Kopie auf dem Gerät weiterarbeiten
+    if (err instanceof TypeError || err instanceof SyntaxError) return 'offline';
     throw err;
   }
 }
@@ -99,7 +185,7 @@ export async function speichern(coll, item) {
   state[coll] = pos >= 0 ? liste.map((x, i) => (i === pos ? zeile : x)) : [...liste, zeile];
   lokalSpeichern();
   aktualisieren();
-  if (istRemote()) await anfrage('upsert', { collection: coll, items: [zeile] });
+  await ansSheet('upsert', { collection: coll, items: [zeile] });
   return zeile;
 }
 
@@ -110,7 +196,7 @@ export async function speichernViele(coll, items) {
   state[coll] = [...alle(coll).filter((x) => !ids.has(x.id)), ...zeilen];
   lokalSpeichern();
   aktualisieren();
-  if (istRemote() && zeilen.length) await anfrage('upsert', { collection: coll, items: zeilen });
+  if (zeilen.length) await ansSheet('upsert', { collection: coll, items: zeilen });
   return zeilen;
 }
 
@@ -118,7 +204,7 @@ export async function entfernen(coll, id) {
   state[coll] = alle(coll).filter((x) => x.id !== id);
   lokalSpeichern();
   aktualisieren();
-  if (istRemote()) await anfrage('delete', { collection: coll, id });
+  await ansSheet('delete', { collection: coll, id });
 }
 
 export async function testen() {
@@ -137,6 +223,6 @@ export async function ersetzeViele(coll, passt, items) {
   const ids = new Set(weg.map((x) => x.id));
   state[coll] = alle(coll).filter((x) => !ids.has(x.id));
   lokalSpeichern();
-  if (istRemote() && weg.length) await Promise.all(weg.map((x) => anfrage('delete', { collection: coll, id: x.id })));
+  for (const x of weg) await ansSheet('delete', { collection: coll, id: x.id });
   return speichernViele(coll, items);
 }

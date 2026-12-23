@@ -54,7 +54,18 @@ function zeichneNav(r) {
   }).join('');
 }
 
+// Farbstil aus den Einstellungen: oliv (Standard), oliv-gold, gold
+const STIL_GRUND = { oliv: '#0A0C07', 'oliv-gold': '#0A0C07', gold: '#0B0A07' };
+function stilAnwenden() {
+  const stil = STIL_GRUND[store.getEinstellungen().stil] ? store.getEinstellungen().stil : 'oliv';
+  if (stil === 'oliv') delete document.documentElement.dataset.stil;
+  else document.documentElement.dataset.stil = stil;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', STIL_GRUND[stil]);
+}
+
 function zeichne() {
+  stilAnwenden();
   const { r, param } = aktuelleRoute();
   const schluessel = param ? `${r}/${param}` : r;
   // Fokus und Cursor merken, damit z. B. die Suche beim Tippen nicht den Fokus verliert
@@ -72,6 +83,7 @@ function zeichne() {
   view.dataset.route = schluessel;
   view.scrollTop = gleicheRoute ? merke : 0;
   zeichneNav(r);
+  uhrenStellen();
   if (fokusId && gleicheRoute) {
     const el = document.getElementById(fokusId);
     if (el) {
@@ -135,18 +147,24 @@ function zeit(ms) {
   const m = Math.floor((s % 3600) / 60);
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`;
 }
-setInterval(() => {
+function uhrenStellen() {
   const jetzt = Date.now();
   document.querySelectorAll('[data-uhr="seit"]').forEach((el) => {
     el.textContent = zeit(jetzt - Number(el.dataset.start));
   });
-}, 1000);
+  document.querySelectorAll('[data-uhr="pause"]').forEach((el) => {
+    const rest = Number(el.dataset.bis) - jetzt;
+    el.textContent = rest > 0 ? zeit(rest) : 'LOS!';
+    el.closest('.pause')?.classList.toggle('vorbei', rest <= 0);
+  });
+}
+setInterval(uhrenStellen, 1000);
 
 store.beobachten(zeichne);
 
 async function start() {
   try {
-    await store.init();
+    if ((await store.init()) === 'offline') toast('Kein Netz: Orbit nutzt die Kopie auf deinem Handy und sendet später.');
   } catch (err) {
     toast(`Google Sheets nicht erreichbar, lokale Kopie wird genutzt: ${err.message}`, true);
   }
@@ -161,6 +179,15 @@ async function start() {
     toast(`Alte Daten konnten nicht umgestellt werden: ${err.message}`, true);
   }
   zeichne();
+}
+
+// Offline-Start: Service Worker nur über https (GitHub Pages) oder localhost; in einer Vorschau ohne Erlaubnis still weglassen
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  try {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  } catch {
+    /* nicht erlaubt */
+  }
 }
 
 start();

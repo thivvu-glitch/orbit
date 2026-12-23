@@ -181,3 +181,51 @@ test('Jede Aktion im HTML hat einen Handler, keine doppelten Namen', () => {
   const namen = MODULE.flatMap((m) => Object.keys(m.aktionen));
   assert.deepEqual(namen.filter((n, i) => namen.indexOf(n) !== i), []);
 });
+
+test('Pause: startet nach einem Satz, lässt sich ändern und beenden', async () => {
+  const p = plan.plaene()[0];
+  training.starte(p.id);
+  await training.aktionen['satz-ok']({ dataset: { i: '0' } });
+  let s = training.ladeSitzung();
+  assert.ok(s.pause && s.pause.bis > Date.now(), 'Pause läuft');
+  const bis = s.pause.bis;
+  await training.aktionen['pause-aendern']({ dataset: { delta: '30' } });
+  assert.equal(training.ladeSitzung().pause.bis, bis + 30000);
+  sauber(training.viewEinheit(), 'einheit mit pause');
+  assert.match(training.viewEinheit(), /data-uhr="pause"/);
+  await training.aktionen['pause-weg']();
+  assert.equal(training.ladeSitzung().pause, null);
+  await training.aktionen['satz-ok']({ dataset: { i: '0' } });
+  assert.equal(training.ladeSitzung().pause, null, 'Satz wieder öffnen startet keine Pause');
+  await training.aktionen['training-abbrechen']();
+});
+
+test('Farbstil wählen', async () => {
+  await einstellungen.aktionen['stil-waehlen']({ dataset: { wert: 'oliv-gold' } });
+  assert.equal(store.getEinstellungen().stil, 'oliv-gold');
+  assert.match(einstellungen.viewEinstellungen(), /class="stil-knopf an"[^>]*data-wert="oliv-gold"/);
+  await einstellungen.aktionen['stil-waehlen']({ dataset: { wert: 'oliv' } });
+});
+
+test('Ernährung: Produkt per Nummer suchen, Menge wählen, eintragen', async () => {
+  const altFetch = globalThis.fetch;
+  globalThis.navigator ??= {};
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /7613035833289\.json/);
+    return {
+      ok: true,
+      json: async () => ({ status: 1, product: { product_name_de: 'Proteinriegel', brands: 'Testmarke, Andere', serving_quantity: 45, serving_size: '45 g', nutriments: { 'energy-kcal_100g': 380, proteins_100g: 30 } } }),
+    };
+  };
+  await essen.formulare['barcode-suche']({ werte: { code: '7613035833289' } });
+  let html = essen.viewEssen();
+  sauber(html, 'essen mit produkt');
+  assert.match(html, /Proteinriegel \(Testmarke\)/);
+  assert.match(html, /1 PORTION · 45 G/);
+  await essen.aktionen['menge-waehlen']({ dataset: { wert: '100' } });
+  assert.match(essen.viewEssen(), /380 kcal/);
+  await essen.formulare['barcode-add']({ werte: { gramm: '45' } });
+  const e = store.alle('essen').find((x) => x.barcode === '7613035833289');
+  assert.deepEqual([e.kcal, e.eiweiss, e.menge, e.quelle], [171, 13.5, 45, 'barcode']);
+  globalThis.fetch = altFetch;
+});

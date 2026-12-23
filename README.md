@@ -12,6 +12,8 @@ Haushalt, Einkauf und Orga sind zurzeit ausgeblendet. Ihre Dateien liegen noch i
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
 - `js/plan.js`: Trainingspläne anlegen, ändern, löschen; räumt beim Start Daten aus früheren Versionen auf
 - `js/uebungsdb.js`: Übungen aus `data/uebungen.json` und deine eigenen
+- `js/scanner.js`: Strichcode mit der Kamera lesen (Bibliothek html5-qrcode in `assets/vendor/`, Apache-2.0)
+- `sw.js`: Service Worker, damit die App auch ohne Netz startet
 - `js/views/`: `fitness.js` (Training: Pläne und Statistik), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
 - `data/uebungen.json`, `assets/uebungen/`: 269 gezeichnete Übungen (siehe unten)
 - `tools/uebungen_bauen.py`: baut die Übungsliste und die Zeichnungen aus den Everkinetic-Daten neu
@@ -58,7 +60,7 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 
 - **Training (Startseite):** oben die Statistik mit dem aktuellsten Gewicht für Bankdrücken, Kniebeuge und Kreuzheben (schwerster Satz im letzten Training, mit Unterschied zum Training davor und kleiner Kurve), darunter diese Woche (Trainings, Sätze, kcal). Dann deine Pläne: Der Plan, den du am längsten nicht trainiert hast, steht als «Als Nächstes» oben. Ohne Plan gibt es einen Knopf für einen Plan mit den drei Grundübungen.
 - **Plan bearbeiten:** auf einen Plan tippen. Name ändern, Übungen aufklappen und Sätze, Wiederholungen und Reihenfolge einstellen oder die Übung entfernen. «Übung aus dem Pool» öffnet den Pool im Hinzufügen-Modus. Alles wird sofort gespeichert.
-- **Training läuft:** eine Übung nach der anderen mit Zeichnung (Start und Ende), Gewichtsvorschlag, Sätzen zum Abhaken und den Kalorien bisher. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst. Beim Beenden gehen alle abgehakten Sätze ins Sheet.
+- **Training läuft:** eine Übung nach der anderen mit Zeichnung (Start und Ende), Gewichtsvorschlag, Sätzen zum Abhaken und den Kalorien bisher. Nach jedem abgehakten Satz läuft die **Pause** rückwärts (Grundübungen 2:30, alle anderen 1:30), mit −30 und +30 Sekunden und einem Knopf zum Beenden. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst. Beim Beenden gehen alle abgehakten Sätze ins Sheet.
 - **Verlauf:** über die Statistik-Kacheln oder «Alle». Kurve des schwersten Gewichts pro Training, Bestwert und die letzten Trainings, für jede Übung, die du trainiert hast.
 
 ## Übungspool
@@ -77,7 +79,18 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 
 ## Ernährung
 
-Bilanz für heute (Kalorien und Protein), Suche per Barcode-Nummer über Open Food Facts und Eintrag von Hand. Das Scannen mit der Kamera kommt als Nächstes.
+- **Bilanz für heute:** Kalorien und Protein, das Ziel wächst mit den Kalorien aus dem Training.
+- **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach wählst du die Menge (1 Portion, 50 g, 100 g …) und trägst ein. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
+- **Von Hand:** für Selbstgekochtes, mit kcal und Protein. Was du schon einmal gegessen hast, trägst du mit einem Tipp nochmal ein.
+
+## Farbstil
+
+Unter **Mehr → Design** gibt es drei Stile: **Oliv** (Standard), **Oliv & Gold** (olivgrüne Linien und Zeichnungen, goldene Knöpfe und Zahlen) und **Schwarz & Gold** (warmes Schwarz, alles in Gold, auch die Zeichnungen). Der Stil gilt für die ganze App und bleibt auf dem Gerät gespeichert.
+
+## Ohne Netz
+
+- Die App startet auch ohne Empfang (Service Worker): Sie nimmt zuerst das Netz, damit Updates sofort da sind, sonst die gespeicherte Kopie.
+- Ist Google Sheets verbunden und das Netz weg, merkt sich die App jede Änderung und sendet sie später in der richtigen Reihenfolge, sobald wieder Empfang da ist. Auf der Trainingsseite steht dann «… Änderungen warten aufs Netz». Unter **Mehr** gibt es «Jetzt senden».
 
 ## Tests
 

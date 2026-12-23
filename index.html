@@ -14,6 +14,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Farbstil vor dem ersten Zeichnen setzen, damit nichts aufblitzt
+    try {
+      var stil = (JSON.parse(localStorage.getItem('alltag.einstellungen')) || {}).stil;
+      if (stil && stil !== 'oliv') document.documentElement.dataset.stil = stil;
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <div class="shell">

@@ -1,52 +1,90 @@
-// Ernährung: Tagesbilanz (Kalorien und Protein), Produkte per Barcode (Open Food Facts), von Hand eintragen.
+// Ernährung: Tagesbilanz (Kalorien und Protein), Strichcode mit der Kamera scannen oder eintippen
+// (Open Food Facts, auch Schweizer Produkte), von Hand eintragen.
 import * as store from '../store.js';
-import { iso, zahl } from '../logic.js';
+import { iso, zahl, leseZahl } from '../logic.js';
 import { kopf, esc, leer, toast } from '../ui.js';
-import { FARBE, kcalZiel, proteinZiel } from './fit.js';
+import { FARBE, kcalZiel, proteinZiel, icon } from './fit.js';
+import * as scanner from '../scanner.js';
 
 const OFF = 'https://world.openfoodfacts.org/api/v2/product/';
-const bc = { status: '', code: '', produkt: null, fehler: '' };
+const FELDER = 'product_name,product_name_de,product_name_fr,product_name_it,brands,nutriments,serving_quantity,serving_size';
+const bc = { status: '', code: '', produkt: null, fehler: '', gramm: 100 };
 
 export async function produktSuchen(code) {
-  const antwort = await fetch(`${OFF}${encodeURIComponent(code)}.json?fields=product_name,product_name_de,brands,nutriments`);
+  const antwort = await fetch(`${OFF}${encodeURIComponent(code)}.json?fields=${FELDER}`);
   if (!antwort.ok && antwort.status !== 404) throw new Error('Open Food Facts nicht erreichbar');
   const daten = await antwort.json();
   if (!daten || daten.status !== 1 || !daten.product) return null;
   const p = daten.product;
   const n = p.nutriments || {};
   const kcal100 = Number(n['energy-kcal_100g'] ?? (n.energy_100g ? n.energy_100g / 4.184 : NaN));
+  const portion = Number(p.serving_quantity);
+  const name = p.product_name_de || p.product_name || p.product_name_fr || p.product_name_it || 'Unbekanntes Produkt';
   return {
-    name: [p.product_name_de || p.product_name || 'Unbekanntes Produkt', p.brands ? `(${String(p.brands).split(',')[0]})` : ''].join(' ').trim(),
+    name: [name, p.brands ? `(${String(p.brands).split(',')[0].trim()})` : ''].join(' ').trim(),
     kcal100: Number.isFinite(kcal100) ? Math.round(kcal100) : null,
     protein100: Number.isFinite(Number(n.proteins_100g)) ? Number(n.proteins_100g) : null,
+    portion: Number.isFinite(portion) && portion > 0 && portion < 2000 ? Math.round(portion) : null,
+    portionText: p.serving_size ? String(p.serving_size) : '',
   };
+}
+
+// Werte für eine Menge in Gramm
+export function fuerMenge(p, gramm) {
+  const g = Number(gramm) || 0;
+  return {
+    kcal: p.kcal100 != null ? Math.round((p.kcal100 * g) / 100) : 0,
+    eiweiss: p.protein100 != null ? Math.round(((p.protein100 * g) / 100) * 10) / 10 : 0,
+  };
+}
+
+async function sucheCode(code) {
+  bc.code = code;
+  bc.status = 'laedt';
+  bc.produkt = null;
+  store.aktualisieren();
+  try {
+    const p = await produktSuchen(code);
+    bc.produkt = p;
+    bc.gramm = p && p.portion ? p.portion : 100;
+    bc.status = p ? 'ok' : 'leer';
+  } catch (err) {
+    bc.status = 'fehler';
+    bc.fehler = navigator.onLine === false ? 'Kein Netz. Die Produktsuche braucht Internet. Du kannst unten von Hand eintragen.' : `Suche nicht möglich: ${err.message}`;
+  }
+  store.aktualisieren();
 }
 
 function barcodeBereich() {
   let inhalt = '';
-  if (bc.status === 'laedt') inhalt = leer('Suche bei Open Food Facts …');
+  if (bc.status === 'laedt') inhalt = leer(`Suche ${bc.code} bei Open Food Facts …`);
   else if (bc.status === 'fehler') inhalt = leer(bc.fehler);
-  else if (bc.status === 'leer') inhalt = leer('Dieses Produkt ist nicht in Open Food Facts. Trag es unten von Hand ein.');
+  else if (bc.status === 'leer') inhalt = leer(`Das Produkt ${bc.code} ist nicht in Open Food Facts. Trag es unten von Hand ein.`);
   else if (bc.status === 'ok' && bc.produkt) {
     const p = bc.produkt;
+    const w = fuerMenge(p, bc.gramm);
+    const mengen = [...new Set([p.portion, 50, 100, 150, 200].filter(Boolean))].sort((x, y) => x - y);
     inhalt = `<form data-form="barcode-add" class="stack produkt">
       <b>${esc(p.name)}</b>
-      <span class="hint">Pro 100 g: ${p.kcal100 != null ? `${p.kcal100} kcal` : 'kcal unbekannt'} · ${p.protein100 != null ? `${zahl(p.protein100)} g Protein` : 'Protein unbekannt'}</span>
+      <span class="hint">Pro 100 g: ${p.kcal100 != null ? `${p.kcal100} kcal` : 'kcal unbekannt'} · ${p.protein100 != null ? `${zahl(p.protein100)} g Protein` : 'Protein unbekannt'}${p.portionText ? ` · Portion ${esc(p.portionText)}` : ''}</span>
+      <div class="chips umbruch">${mengen.map((g) => `<button class="chip ${Number(bc.gramm) === g ? 'an' : ''}" type="button" data-action="menge-waehlen" data-wert="${g}">${g === p.portion ? `1 PORTION · ${g} G` : `${g} G`}</button>`).join('')}</div>
       <div class="zeile2">
-        <label class="field">Menge g<input name="gramm" type="number" inputmode="numeric" value="100" required></label>
-        <button class="btn" type="submit">Hinzufügen</button>
+        <label class="field">Menge g<input id="menge" name="gramm" type="number" inputmode="numeric" value="${esc(bc.gramm)}" data-input="menge" required></label>
+        <span class="menge-ergebnis"><b>${zahl(w.kcal, 0)} kcal</b><span class="hint">${zahl(w.eiweiss)} g Protein</span></span>
       </div>
+      <button class="btn" type="submit">EINTRAGEN ${icon('plus', 18)}</button>
     </form>`;
   }
-  return `<form class="card" data-form="barcode-suche">
-      <span class="label">Barcode · Open Food Facts</span>
-      <div class="zeile2">
-        <label class="field">Nummer unter dem Strichcode<input name="code" inputmode="numeric" pattern="[0-9]{6,14}" value="${esc(bc.code)}" placeholder="z. B. 7610200337163" required></label>
-        <button class="btn ghost" type="submit">Suchen</button>
-      </div>
+  return `<section class="card ecken akzent">
+      <span class="label">Produkt · Strichcode</span>
+      <button class="btn" type="button" data-action="essen-scan">${icon('scan', 20)} STRICHCODE SCANNEN</button>
+      <form class="zeile2" data-form="barcode-suche">
+        <label class="field">Oder Nummer eintippen<input name="code" inputmode="numeric" pattern="[0-9]{6,14}" value="${esc(bc.code)}" placeholder="z. B. 7613035833289" required></label>
+        <button class="btn ghost" type="submit">SUCHEN</button>
+      </form>
       ${inhalt}
-      <p class="hint">Daten von Open Food Facts (offene Lizenz ODbL). Scannen mit der Kamera kommt in einer späteren Etappe.</p>
-    </form>`;
+      <p class="fuss">Produktdaten: Open Food Facts (ODbL). Viele Produkte aus der Migros und dem Coop sind dort erfasst.</p>
+    </section>`;
 }
 
 export function viewEssen() {
@@ -79,15 +117,11 @@ export function viewEssen() {
       </div>
       <div class="balken" style="--c:${FARBE}"><i style="width:${pct}%"></i></div>
       <div class="kv"><span>Protein <b class="akzent">${zahl(protein, 0)} g</b>${pz ? ` / ${zahl(pz, 0)} g` : ''}</span><span class="hint">${rest >= 0 ? `noch ${zahl(rest, 0)} kcal` : `${zahl(-rest, 0)} kcal darüber`}</span></div>
-      ${pz ? '' : '<p class="hint">Ein Protein-Ziel kannst du in den Einstellungen festlegen.</p>'}
+      ${pz ? '' : '<p class="hint">Ein Protein-Ziel legst du unter Mehr fest.</p>'}
     </section>
     ${barcodeBereich()}
-    <section class="card coach" style="--c:${FARBE}">
-      <span class="label">Selbstgekocht · KI-Schätzung</span>
-      <p class="hint">Kommt in Etappe 6: Du beschreibst das Gericht oder machst ein Foto, die KI schätzt Kalorien und Protein. Dafür braucht es noch den Gemini-Schlüssel. Bis dahin unten von Hand eintragen.</p>
-    </section>
     <form class="card" data-form="essen">
-      <span class="label">Von Hand eintragen</span>
+      <span class="label">Von Hand eintragen · z. B. Selbstgekochtes</span>
       <label class="field">Mahlzeit<input name="mahlzeit" required placeholder="z. B. Linsen-Curry mit Reis"></label>
       <div class="grid2">
         <label class="field">kcal<input name="kcal" type="number" inputmode="numeric"></label>
@@ -100,7 +134,7 @@ export function viewEssen() {
       ${heuteListe.length
         ? heuteListe
             .map((e) => `<div class="row">
-              <span class="quelle">${esc(e.quelle === 'barcode' ? 'Barcode' : 'Hand')}</span>
+              <span class="quelle">${esc(e.quelle === 'barcode' ? 'Scan' : 'Hand')}</span>
               <span class="grow">${esc(e.mahlzeit)}${e.menge ? ` <span class="hint">· ${esc(e.menge)} g</span>` : ''}</span>
               <span class="mono">${zahl(e.kcal, 0)} kcal</span>
               <button class="icon" type="button" data-action="essen-del" data-id="${esc(e.id)}" aria-label="${esc(e.mahlzeit)} löschen">×</button>
@@ -116,6 +150,26 @@ export function viewEssen() {
 }
 
 export const aktionen = {
+  async 'essen-scan'() {
+    await scanner.oeffnen((code) => {
+      if (code.length < 6) {
+        toast('Strichcode nicht erkannt, bitte nochmal', true);
+        return;
+      }
+      sucheCode(code);
+    });
+  },
+
+  async 'menge-waehlen'(el) {
+    bc.gramm = Number(el.dataset.wert) || 100;
+    store.aktualisieren();
+  },
+
+  async menge(el) {
+    bc.gramm = Math.max(0, Math.round(leseZahl(el.value)));
+    store.aktualisieren();
+  },
+
   async 'essen-del'(el) {
     await store.entfernen('essen', el.dataset.id);
   },
@@ -133,31 +187,20 @@ export const formulare = {
   async 'barcode-suche'(form) {
     const code = String(new FormData(form).get('code') || '').replace(/\D/g, '');
     if (code.length < 6) throw new Error('Bitte die ganze Nummer unter dem Strichcode eintippen');
-    bc.code = code;
-    bc.status = 'laedt';
-    bc.produkt = null;
-    store.aktualisieren();
-    try {
-      const p = await produktSuchen(code);
-      bc.produkt = p;
-      bc.status = p ? 'ok' : 'leer';
-    } catch (err) {
-      bc.status = 'fehler';
-      bc.fehler = `Suche nicht möglich: ${err.message}`;
-    }
-    store.aktualisieren();
+    await sucheCode(code);
   },
 
   async 'barcode-add'(form) {
     const p = bc.produkt;
     if (!p) return;
-    const gramm = Number(new FormData(form).get('gramm')) || 0;
+    const gramm = Math.round(leseZahl(new FormData(form).get('gramm')));
     if (!gramm) throw new Error('Bitte die Menge in Gramm eintragen');
+    const w = fuerMenge(p, gramm);
     await store.speichern('essen', {
       datum: iso(),
       mahlzeit: p.name,
-      kcal: p.kcal100 != null ? Math.round((p.kcal100 * gramm) / 100) : 0,
-      eiweiss: p.protein100 != null ? Math.round(((p.protein100 * gramm) / 100) * 10) / 10 : 0,
+      kcal: w.kcal,
+      eiweiss: w.eiweiss,
       menge: gramm,
       barcode: bc.code,
       quelle: 'barcode',
@@ -166,6 +209,7 @@ export const formulare = {
     bc.status = '';
     bc.produkt = null;
     bc.code = '';
+    bc.gramm = 100;
     store.aktualisieren();
   },
 

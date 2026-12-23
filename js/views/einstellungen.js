@@ -17,6 +17,10 @@ export function viewEinstellungen() {
     </form>
     <section class="card">
       <span class="label">Verbindung prüfen</span>
+      ${store.wartend()
+        ? `<p class="hint">${store.wartend()} ${store.wartend() === 1 ? 'Änderung wartet' : 'Änderungen warten'} aufs Netz. Sie gehen automatisch raus, sobald wieder Empfang da ist.</p>
+           <button class="btn" type="button" data-action="nachsenden">Jetzt senden</button>`
+        : store.istRemote() ? '<p class="hint">Alles ist im Sheet. Ohne Netz merkt sich die App Änderungen und sendet sie später.</p>' : ''}
       <button class="btn ghost" type="button" data-action="testen">Verbindung testen</button>
     </section>
     <form class="card" data-form="einstellungen">
@@ -30,13 +34,36 @@ export function viewEinstellungen() {
       <button class="btn" type="submit">Speichern</button>
     </form>
     <section class="card">
+      <span class="label">Design · Farbstil</span>
+      <div class="stile" role="group" aria-label="Farbstil">${STILE.map((x) => `<button class="stil-knopf ${aktuellerStil(e) === x.id ? 'an' : ''}" type="button" data-action="stil-waehlen" data-wert="${x.id}" aria-pressed="${aktuellerStil(e) === x.id}">
+        <span class="stil-muster" aria-hidden="true"><i style="background:${x.grund}"></i><i style="background:${x.struktur}"></i><i style="background:${x.akzent}"></i></span>
+        <b>${esc(x.name)}</b><span class="hint">${esc(x.text)}</span>
+      </button>`).join('')}</div>
+    </section>
+    <section class="card">
       <span class="label">Zurücksetzen</span>
       <p class="hint">Setzt die lokalen Daten auf die Startwerte zurück. Google Sheets bleibt unverändert.</p>
       <button class="btn danger" type="button" data-action="zuruecksetzen">Lokale Daten zurücksetzen</button>
     </section>`;
 }
 
+const STILE = [
+  { id: 'oliv', name: 'Oliv', text: 'Olivgrün auf Schwarz', grund: '#0A0C07', struktur: '#A4C06D', akzent: '#A4C06D' },
+  { id: 'oliv-gold', name: 'Oliv & Gold', text: 'Olivgrüne Linien, goldene Akzente', grund: '#0A0C07', struktur: '#A4C06D', akzent: '#D8B25A' },
+  { id: 'gold', name: 'Schwarz & Gold', text: 'Warmes Schwarz, alles in Gold', grund: '#0B0A07', struktur: '#E0B95B', akzent: '#E0B95B' },
+];
+const aktuellerStil = (e) => (STILE.some((x) => x.id === e.stil) ? e.stil : 'oliv');
+
 export const aktionen = {
+  async nachsenden() {
+    const fertig = await store.nachsenden();
+    toast(fertig ? 'Alles gesendet' : 'Noch kein Netz. Die App versucht es später wieder.', !fertig);
+  },
+
+  async 'stil-waehlen'(el) {
+    store.setEinstellungen({ stil: el.dataset.wert });
+  },
+
   async testen() {
     const antwort = await store.testen();
     toast(`Verbunden mit „${antwort.name}“`);
