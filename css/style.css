@@ -707,8 +707,12 @@ button.zurueck-text { border: 0; background: none; padding: 0; }
   background: var(--grund);
 }
 .scan-kopf { display: flex; flex-direction: column; gap: 4px; }
-.scan-video { flex: 1; min-height: 0; overflow: hidden; border: 1px solid rgba(var(--ak-rgb), 0.5); border-radius: 6px; background: #000; }
-.scan-video video { width: 100% !important; height: 100% !important; object-fit: cover; }
+.scan-video { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid rgba(var(--ak-rgb), 0.5); border-radius: 6px; background: #000; }
+.scan-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-rahmen { position: absolute; left: 5%; right: 5%; top: 25%; bottom: 25%; border: 2px solid var(--ak); border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); }
+.scan-linie { position: absolute; left: 8%; right: 8%; top: 50%; height: 2px; background: var(--ak); box-shadow: 0 0 12px var(--ak); animation: scanlinie 1.6s ease-in-out infinite alternate; }
+@keyframes scanlinie { from { transform: translateY(-80px); } to { transform: translateY(80px); } }
+@media (prefers-reduced-motion: reduce) { .scan-linie { animation: none; } }
 .menge-ergebnis { flex: none; min-width: 110px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 4px; }
 .menge-ergebnis b { font: 700 22px/1.1 var(--anzeige); color: var(--ak); }
 

@@ -9,7 +9,9 @@ import * as E from '../energie.js';
 import { symbolFuer } from '../symbole.js';
 
 const OFF = 'https://world.openfoodfacts.org/api/v2/product/';
-const FELDER = 'product_name,product_name_de,product_name_fr,product_name_it,brands,nutriments,serving_quantity,serving_size,image_front_small_url,image_small_url,image_front_url';
+const FELDER = 'product_name,product_name_de,product_name_fr,product_name_it,brands,nutriments,serving_quantity,serving_size,image_front_small_url,image_small_url,image_front_url,quantity,product_quantity,product_quantity_unit,categories_tags';
+const CACHE_KEY = 'orbit.produkte';
+const GETRAENKE = ['en:beverages', 'en:milks', 'en:dairy-drinks', 'en:plant-based-milk-alternatives', 'en:waters', 'en:juices', 'en:sodas'];
 const bc = { status: '', code: '', produkt: null, fehler: '', gramm: 100 };
 const hand = { mahlzeit: '', kcal: '', eiweiss: '', foto: '', laedt: false };
 
@@ -55,6 +57,26 @@ export async function fotoVerkleinern(datei, maxZeichen = 40000) {
   }
 }
 
+// Ist das Produkt ein Getränk? Dann rechnet Orbit in ml (1 ml ≈ 1 g, die Werte gelten pro 100 ml)
+export function istGetraenk(p) {
+  const einheit = String(p.product_quantity_unit || '').toLowerCase();
+  if (einheit === 'ml' || einheit === 'l') return true;
+  if (einheit === 'g' || einheit === 'kg') return false;
+  if (/\d\s*(ml|cl|dl|l)\b/i.test(String(p.quantity || ''))) return true;
+  return (p.categories_tags || []).some((c) => GETRAENKE.includes(c));
+}
+
+// Packungsgrösse in g oder ml
+export function packung(p) {
+  const n = Number(p.product_quantity);
+  if (n > 0 && n <= 5000) return Math.round(n);
+  const m = /(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|dl|l)\b/i.exec(String(p.quantity || ''));
+  if (!m) return null;
+  const faktor = { kg: 1000, g: 1, ml: 1, cl: 10, dl: 100, l: 1000 }[m[2].toLowerCase()];
+  const wert = Math.round(Number(m[1].replace(',', '.')) * faktor);
+  return wert > 0 && wert <= 5000 ? wert : null;
+}
+
 export async function produktSuchen(code) {
   const antwort = await fetch(`${OFF}${encodeURIComponent(code)}.json?fields=${FELDER}`);
   if (!antwort.ok && antwort.status !== 404) throw new Error('Open Food Facts nicht erreichbar');
@@ -72,7 +94,44 @@ export async function produktSuchen(code) {
     portion: Number.isFinite(portion) && portion > 0 && portion < 2000 ? Math.round(portion) : null,
     portionText: p.serving_size ? String(p.serving_size) : '',
     bild: [p.image_front_small_url, p.image_small_url, p.image_front_url].find((u) => /^https:\/\//.test(String(u || ''))) || '',
+    einheit: istGetraenk(p) ? 'ml' : 'g',
+    packung: packung(p),
   };
+}
+
+// Gescannte Produkte merken: beim nächsten Mal sofort da (auch ohne Netz), mit deiner letzten Menge
+function cacheLesen() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+function cacheSchreiben(code, eintrag) {
+  const c = cacheLesen();
+  c[code] = { ...(c[code] || {}), ...eintrag, zeit: Date.now() };
+  const codes = Object.keys(c).sort((a, b) => (c[b].zeit || 0) - (c[a].zeit || 0));
+  for (const alt of codes.slice(200)) delete c[alt];
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+  } catch {
+    /* Speicher voll */
+  }
+}
+
+// Mengen zum Antippen: bei Getränken Glas und ml, sonst Portion und Gramm, dazu die ganze Packung
+export function mengenVorschlaege(p) {
+  const liste = p.einheit === 'ml' ? [100, 200, 300, 500] : [50, 100, 150, 200];
+  if (p.portion) liste.push(p.portion);
+  if (p.packung && p.packung <= (p.einheit === 'ml' ? 2000 : 1000)) liste.push(p.packung);
+  return [...new Set(liste)].sort((a, b) => a - b).map((wert) => {
+    const e = p.einheit.toUpperCase();
+    let text = `${wert} ${e}`;
+    if (p.einheit === 'ml' && wert === 200) text = `1 GLAS · 200 ${e}`;
+    if (wert === p.portion) text = `1 PORTION · ${wert} ${e}`;
+    if (wert === p.packung) text = `PACKUNG · ${wert} ${e}`;
+    return { wert, text };
+  });
 }
 
 // Werte für eine Menge in Gramm
@@ -86,13 +145,25 @@ export function fuerMenge(p, gramm) {
 
 async function sucheCode(code) {
   bc.code = code;
+  const gemerkt = cacheLesen()[code];
+  const standard = (p) => (gemerkt && gemerkt.zuletzt) || p.portion || (p.einheit === 'ml' ? 200 : 100);
+  if (gemerkt && gemerkt.produkt) {
+    bc.produkt = { einheit: 'g', ...gemerkt.produkt };
+    bc.gramm = standard(bc.produkt);
+    bc.status = 'ok';
+    store.aktualisieren();
+    return;
+  }
   bc.status = 'laedt';
   bc.produkt = null;
   store.aktualisieren();
   try {
     const p = await produktSuchen(code);
     bc.produkt = p;
-    bc.gramm = p && p.portion ? p.portion : 100;
+    if (p) {
+      bc.gramm = standard(p);
+      cacheSchreiben(code, { produkt: p });
+    }
     bc.status = p ? 'ok' : 'leer';
   } catch (err) {
     bc.status = 'fehler';
@@ -109,13 +180,13 @@ function barcodeBereich() {
   else if (bc.status === 'ok' && bc.produkt) {
     const p = bc.produkt;
     const w = fuerMenge(p, bc.gramm);
-    const mengen = [...new Set([p.portion, 50, 100, 150, 200].filter(Boolean))].sort((x, y) => x - y);
+    const e = p.einheit === 'ml' ? 'ml' : 'g';
     inhalt = `<form data-form="barcode-add" class="stack produkt">
       <div class="produkt-kopf">${essBild({ bild: p.bild, mahlzeit: p.name }, true)}<b>${esc(p.name)}</b></div>
-      <span class="hint">Pro 100 g: ${p.kcal100 != null ? `${p.kcal100} kcal` : 'kcal unbekannt'} · ${p.protein100 != null ? `${zahl(p.protein100)} g Protein` : 'Protein unbekannt'}${p.portionText ? ` · Portion ${esc(p.portionText)}` : ''}</span>
-      <div class="chips umbruch">${mengen.map((g) => `<button class="chip ${Number(bc.gramm) === g ? 'an' : ''}" type="button" data-action="menge-waehlen" data-wert="${g}">${g === p.portion ? `1 PORTION · ${g} G` : `${g} G`}</button>`).join('')}</div>
+      <span class="hint">${e === 'ml' ? 'Getränk · ' : ''}Pro 100 ${e}: ${p.kcal100 != null ? `${p.kcal100} kcal` : 'kcal unbekannt'} · ${p.protein100 != null ? `${zahl(p.protein100)} g Protein` : 'Protein unbekannt'}${p.portionText ? ` · Portion ${esc(p.portionText)}` : ''}</span>
+      <div class="chips umbruch">${mengenVorschlaege(p).map((m) => `<button class="chip ${Number(bc.gramm) === m.wert ? 'an' : ''}" type="button" data-action="menge-waehlen" data-wert="${m.wert}">${esc(m.text)}</button>`).join('')}</div>
       <div class="zeile2">
-        <label class="field">Menge g<input id="menge" name="gramm" type="number" inputmode="numeric" value="${esc(bc.gramm)}" data-input="menge" required></label>
+        <label class="field">Menge ${e}<input id="menge" name="gramm" type="number" inputmode="numeric" value="${esc(bc.gramm)}" data-input="menge" required></label>
         <span class="menge-ergebnis"><b>${zahl(w.kcal, 0)} kcal</b><span class="hint">${zahl(w.eiweiss)} g Protein</span></span>
       </div>
       <button class="btn" type="submit">EINTRAGEN ${icon('plus', 18)}</button>
@@ -196,7 +267,7 @@ export function viewEssen() {
         ? heuteListe
             .map((e) => `<div class="row ess-zeile">
               ${essBild(e)}
-              <span class="grow">${esc(e.mahlzeit)}<span class="label">${zahl(e.eiweiss, 0)} G PROTEIN${e.menge ? ` · ${esc(e.menge)} G` : ''} · ${esc(e.quelle === 'barcode' ? 'SCAN' : 'HAND')}</span></span>
+              <span class="grow">${esc(e.mahlzeit)}<span class="label">${zahl(e.eiweiss, 0)} G PROTEIN${e.menge ? ` · ${esc(e.menge)} ${e.einheit === 'ml' ? 'ML' : 'G'}` : ''} · ${esc(e.quelle === 'barcode' ? 'SCAN' : 'HAND')}</span></span>
               <span class="mono">${zahl(e.kcal, 0)} kcal</span>
               <button class="icon" type="button" data-action="essen-del" data-id="${esc(e.id)}" aria-label="${esc(e.mahlzeit)} löschen">×</button>
             </div>`)
@@ -290,10 +361,12 @@ export const formulare = {
       kcal: w.kcal,
       eiweiss: w.eiweiss,
       menge: gramm,
+      einheit: p.einheit === 'ml' ? 'ml' : 'g',
       barcode: bc.code,
       quelle: 'barcode',
       bild: p.bild || '',
     });
+    cacheSchreiben(bc.code, { produkt: p, zuletzt: gramm });
     toast(`${p.name} eingetragen`);
     bc.status = '';
     bc.produkt = null;

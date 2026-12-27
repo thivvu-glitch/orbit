@@ -17,7 +17,7 @@ Unten gibt es vier Bereiche: **Home** (Übersicht mit Kurven und Bewertung deine
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
 - `js/plan.js`: Trainingspläne anlegen, ändern, löschen; räumt beim Start Daten aus früheren Versionen auf
 - `js/uebungsdb.js`: Übungen aus `data/uebungen.json` und deine eigenen
-- `js/scanner.js`: Strichcode mit der Kamera lesen (Bibliothek html5-qrcode in `assets/vendor/`, Apache-2.0)
+- `js/scanner.js`: Strichcode mit der Kamera lesen: eingebauter Leser des Browsers, sonst zxing-wasm (ZXing in WebAssembly, MIT, mit zxing-cpp unter Apache-2.0) in `assets/vendor/`
 - `sw.js`: Service Worker, damit die App auch ohne Netz startet
 - `js/views/`: `home.js` (Home), `coach.js` (Plan-Coach), `fitness.js` (Training: Pläne), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
 - `data/uebungen.json`, `assets/uebungen/`: 269 gezeichnete Übungen (siehe unten)
@@ -104,7 +104,7 @@ Den Pool findest du unter **Mehr → Übungspool**, und im Plan über «Übung a
 ## Ernährung
 
 - **Bilanz für heute:** Kalorien und Protein, das Ziel richtet sich nach deinem Verbrauch und wächst mit den Kalorien aus dem Training.
-- **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach siehst du das Produktbild, wählst die Menge (1 Portion, 50 g, 100 g …) und trägst ein. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
+- **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach siehst du das Produktbild, wählst die Menge und trägst ein. Bei Getränken (zum Beispiel Milch) rechnet Orbit in ml: 1 Glas = 200 ml, 300 ml, 500 ml oder die ganze Packung, und daraus Kalorien und Protein. Gescannte Produkte merkt sich Orbit mit deiner letzten Menge: Beim nächsten Mal sind sie sofort da, auch ohne Netz. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
 - **Von Hand:** für Selbstgekochtes, mit kcal und Protein. Mit **Foto** machst du ein Bild mit der Kamera oder nimmst eines aus der Galerie. Orbit verkleinert es auf ein kleines Quadrat, damit es ins Sheet passt. Ohne Foto zeigt Orbit ein passendes Symbol (🍛 bei Curry, 🥤 bei einem Shake …). Was du schon einmal gegessen hast, trägst du mit einem Tipp nochmal ein.
 
 ## Design

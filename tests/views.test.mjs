@@ -378,3 +378,35 @@ test('Plan-Coach: Fragen beantworten, Vorschlag ändern, Pläne übernehmen', as
   assert.equal(plan.plaene().length, 3);
   assert.equal(store.alle('training').length, trainings);
 });
+
+test('Ernährung: Milch in ml mit Glas, Produkt bleibt gemerkt mit der letzten Menge', async () => {
+  const altFetch = globalThis.fetch;
+  let abrufe = 0;
+  globalThis.fetch = async () => {
+    abrufe += 1;
+    return {
+      ok: true,
+      json: async () => ({ status: 1, product: { product_name_de: 'Vollmilch', brands: 'Testhof', quantity: '1 l', product_quantity: 1000, product_quantity_unit: 'ml', categories_tags: ['en:dairies', 'en:milks'], nutriments: { 'energy-kcal_100g': 64, proteins_100g: 3.3 } } }),
+    };
+  };
+  await essen.formulare['barcode-suche']({ werte: { code: '7610200000001' } });
+  let html = essen.viewEssen();
+  sauber(html, 'essen milch');
+  assert.match(html, /Getränk · Pro 100 ml/);
+  assert.match(html, /1 GLAS · 200 ML/);
+  assert.match(html, /PACKUNG · 1000 ML/);
+  assert.match(html, /Menge ml<input[^>]*value="200"/);
+  await essen.aktionen['menge-waehlen']({ dataset: { wert: '300' } });
+  await essen.formulare['barcode-add']({ werte: { gramm: '300' } });
+  const e = store.alle('essen').find((x) => x.barcode === '7610200000001');
+  assert.deepEqual([e.menge, e.einheit, e.kcal, e.eiweiss], [300, 'ml', 192, 9.9]);
+  assert.match(essen.viewEssen(), /9\.9 G PROTEIN · 300 ML|10 G PROTEIN · 300 ML/);
+  // Zweites Mal: sofort aus dem Speicher, mit 300 ml vorgewählt, ohne Netzabfrage
+  await essen.formulare['barcode-suche']({ werte: { code: '7610200000001' } });
+  assert.equal(abrufe, 1);
+  assert.match(essen.viewEssen(), /Menge ml<input[^>]*value="300"/);
+  // Feste Lebensmittel bleiben in Gramm
+  assert.equal(essen.istGetraenk({ product_quantity_unit: 'g', categories_tags: ['en:beverages'] }), false);
+  assert.equal(essen.packung({ quantity: '2,5 dl' }), 250);
+  globalThis.fetch = altFetch;
+});
