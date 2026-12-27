@@ -3,7 +3,7 @@ import { seedState } from './seed.js';
 
 // Sammlungen, die die App lädt. Haushalt, Einkauf und Orga sind zurzeit ausgeblendet und werden nicht geladen;
 // ihre Daten bleiben im Sheet. plaene = deine Trainingspläne, plan = die Übungen in den Plänen.
-export const COLLECTIONS = ['uebungen', 'plaene', 'plan', 'training', 'einheiten', 'essen'];
+export const COLLECTIONS = ['uebungen', 'plaene', 'plan', 'training', 'einheiten', 'essen', 'gewicht'];
 
 const EINSTELLUNGEN_KEY = 'alltag.einstellungen';
 const CACHE_KEY = 'alltag.daten';

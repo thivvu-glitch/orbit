@@ -1,14 +1,59 @@
 // Ernährung: Tagesbilanz (Kalorien und Protein), Strichcode mit der Kamera scannen oder eintippen
-// (Open Food Facts, auch Schweizer Produkte), von Hand eintragen.
+// (Open Food Facts, auch Schweizer Produkte, mit Produktbild), von Hand eintragen mit Foto oder Symbol.
 import * as store from '../store.js';
 import { iso, zahl, leseZahl } from '../logic.js';
 import { kopf, esc, leer, toast } from '../ui.js';
-import { FARBE, kcalZiel, proteinZiel, icon } from './fit.js';
+import { FARBE, profil, zielId, proteinZiel, icon } from './fit.js';
 import * as scanner from '../scanner.js';
+import * as E from '../energie.js';
+import { symbolFuer } from '../symbole.js';
 
 const OFF = 'https://world.openfoodfacts.org/api/v2/product/';
-const FELDER = 'product_name,product_name_de,product_name_fr,product_name_it,brands,nutriments,serving_quantity,serving_size';
+const FELDER = 'product_name,product_name_de,product_name_fr,product_name_it,brands,nutriments,serving_quantity,serving_size,image_front_small_url,image_small_url,image_front_url';
 const bc = { status: '', code: '', produkt: null, fehler: '', gramm: 100 };
+const hand = { mahlzeit: '', kcal: '', eiweiss: '', foto: '', laedt: false };
+
+// Bild einer Mahlzeit: Foto oder Produktbild, sonst ein passendes Symbol
+export function essBild(e, gross = false) {
+  const bild = String(e.bild || '');
+  const symbol = symbolFuer(e.mahlzeit);
+  const cls = gross ? 'ess-bild gross' : 'ess-bild';
+  if (/^(data:image\/|https:\/\/)/.test(bild)) {
+    return `<span class="${cls}" data-symbol="${esc(symbol)}"><img src="${esc(bild)}" alt="" loading="lazy"></span>`;
+  }
+  return `<span class="${cls} symbol" aria-hidden="true">${symbol}</span>`;
+}
+
+// Foto auf ein kleines Quadrat verkleinern (passt in eine Zelle von Google Sheets)
+export async function fotoVerkleinern(datei, maxZeichen = 40000) {
+  const url = URL.createObjectURL(datei);
+  try {
+    const img = await new Promise((ok, fehler) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => fehler(new Error('Das Foto konnte nicht gelesen werden'));
+      i.src = url;
+    });
+    const seite = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - seite) / 2;
+    const sy = (img.naturalHeight - seite) / 2;
+    let kante = 300;
+    let qualitaet = 0.72;
+    for (let versuch = 0; versuch < 6; versuch++) {
+      const c = document.createElement('canvas');
+      c.width = kante;
+      c.height = kante;
+      c.getContext('2d').drawImage(img, sx, sy, seite, seite, 0, 0, kante, kante);
+      const daten = c.toDataURL('image/jpeg', qualitaet);
+      if (daten.length <= maxZeichen) return daten;
+      kante = Math.round(kante * 0.8);
+      qualitaet = Math.max(0.5, qualitaet - 0.06);
+    }
+    throw new Error('Das Foto ist zu gross');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export async function produktSuchen(code) {
   const antwort = await fetch(`${OFF}${encodeURIComponent(code)}.json?fields=${FELDER}`);
@@ -26,6 +71,7 @@ export async function produktSuchen(code) {
     protein100: Number.isFinite(Number(n.proteins_100g)) ? Number(n.proteins_100g) : null,
     portion: Number.isFinite(portion) && portion > 0 && portion < 2000 ? Math.round(portion) : null,
     portionText: p.serving_size ? String(p.serving_size) : '',
+    bild: [p.image_front_small_url, p.image_small_url, p.image_front_url].find((u) => /^https:\/\//.test(String(u || ''))) || '',
   };
 }
 
@@ -65,7 +111,7 @@ function barcodeBereich() {
     const w = fuerMenge(p, bc.gramm);
     const mengen = [...new Set([p.portion, 50, 100, 150, 200].filter(Boolean))].sort((x, y) => x - y);
     inhalt = `<form data-form="barcode-add" class="stack produkt">
-      <b>${esc(p.name)}</b>
+      <div class="produkt-kopf">${essBild({ bild: p.bild, mahlzeit: p.name }, true)}<b>${esc(p.name)}</b></div>
       <span class="hint">Pro 100 g: ${p.kcal100 != null ? `${p.kcal100} kcal` : 'kcal unbekannt'} · ${p.protein100 != null ? `${zahl(p.protein100)} g Protein` : 'Protein unbekannt'}${p.portionText ? ` · Portion ${esc(p.portionText)}` : ''}</span>
       <div class="chips umbruch">${mengen.map((g) => `<button class="chip ${Number(bc.gramm) === g ? 'an' : ''}" type="button" data-action="menge-waehlen" data-wert="${g}">${g === p.portion ? `1 PORTION · ${g} G` : `${g} G`}</button>`).join('')}</div>
       <div class="zeile2">
@@ -87,17 +133,38 @@ function barcodeBereich() {
     </section>`;
 }
 
+function handForm() {
+  const symbol = symbolFuer(hand.mahlzeit);
+  const bild = hand.foto
+    ? `<span class="ess-bild gross"><img src="${esc(hand.foto)}" alt="Dein Foto"></span>`
+    : `<span class="ess-bild gross symbol" id="hand-symbol" aria-hidden="true">${symbol}</span>`;
+  return `<form class="card" data-form="essen">
+      <span class="label">Von Hand eintragen · z. B. Selbstgekochtes</span>
+      <div class="hand-kopf">
+        ${bild}
+        <div class="stack grow">
+          <label class="foto-knopf btn ghost">${icon('kamera', 18)} ${hand.laedt ? 'LÄDT …' : hand.foto ? 'ANDERES FOTO' : 'FOTO'}<input class="unsichtbar" type="file" accept="image/*" data-change="foto"></label>
+          ${hand.foto ? '<button class="link" type="button" data-action="foto-weg">FOTO ENTFERNEN</button>' : '<span class="hint">Ohne Foto zeigt Orbit ein passendes Symbol.</span>'}
+        </div>
+      </div>
+      <label class="field">Mahlzeit<input id="hand-mahlzeit" name="mahlzeit" required placeholder="z. B. Linsen-Curry mit Reis" value="${esc(hand.mahlzeit)}" data-input="hand-feld"></label>
+      <div class="grid2">
+        <label class="field">kcal<input id="hand-kcal" name="kcal" type="number" inputmode="numeric" value="${esc(hand.kcal)}" data-input="hand-feld"></label>
+        <label class="field">Protein g<input id="hand-eiweiss" name="eiweiss" type="number" inputmode="decimal" step="0.5" value="${esc(hand.eiweiss)}" data-input="hand-feld"></label>
+      </div>
+      <button class="btn ghost" type="submit">Eintragen</button>
+    </form>`;
+}
+
 export function viewEssen() {
   const heute = iso();
   const alle = store.alle('essen');
   const heuteListe = alle.filter((e) => e.datum === heute);
-  const gegessen = heuteListe.reduce((s, e) => s + (Number(e.kcal) || 0), 0);
-  const protein = heuteListe.reduce((s, e) => s + (Number(e.eiweiss) || 0), 0);
-  const training = store.alle('einheiten').filter((e) => e.datum === heute).reduce((s, e) => s + (Number(e.kcal) || 0), 0);
-  const ziel = kcalZiel() + training;
-  const pct = ziel ? Math.min(100, Math.round((gegessen / ziel) * 100)) : 0;
-  const rest = ziel - gegessen;
+  const t = E.tag(heute, { essen: alle, einheiten: store.alle('einheiten'), profil: profil() });
+  const stand = E.heuteStand(t, zielId());
   const pz = proteinZiel();
+  const ziel = stand.ziel;
+  const pct = ziel ? Math.min(100, Math.round((t.gegessen / ziel) * 100)) : 0;
 
   const zuletzt = [];
   const namen = new Set(heuteListe.map((e) => e.mahlzeit));
@@ -108,34 +175,28 @@ export function viewEssen() {
     zuletzt.push(e);
   }
 
-  return `${kopf('Ernährung · heute', 'Ernährung', `Ziel ${zahl(kcalZiel(), 0)} kcal${training ? ` + ${zahl(training, 0)} kcal Training` : ''}`, FARBE)}
+  const sub = ziel ? `Ziel ${zahl(ziel, 0)} kcal${t.training ? ` inkl. ${zahl(t.training, 0)} kcal Training` : ''}` : 'Ziel: Angaben unter Mehr fehlen';
+  return `${kopf('Ernährung · heute', 'Ernährung', sub, FARBE)}
     <section class="card">
       <span class="label">Bilanz heute</span>
       <div class="bilanz">
-        <div><b>${zahl(gegessen, 0)}</b><span class="label">kcal gegessen</span></div>
-        <div class="rechts"><b class="akzent">${zahl(ziel, 0)}</b><span class="label">kcal Ziel inkl. Training</span></div>
+        <div><b>${zahl(t.gegessen, 0)}</b><span class="label">kcal gegessen</span></div>
+        <div class="rechts"><b class="akzent">${ziel ? zahl(ziel, 0) : '–'}</b><span class="label">kcal Ziel inkl. Training</span></div>
       </div>
-      <div class="balken" style="--c:${FARBE}"><i style="width:${pct}%"></i></div>
-      <div class="kv"><span>Protein <b class="akzent">${zahl(protein, 0)} g</b>${pz ? ` / ${zahl(pz, 0)} g` : ''}</span><span class="hint">${rest >= 0 ? `noch ${zahl(rest, 0)} kcal` : `${zahl(-rest, 0)} kcal darüber`}</span></div>
-      ${pz ? '' : '<p class="hint">Ein Protein-Ziel legst du unter Mehr fest.</p>'}
+      <div class="balken"><i style="width:${pct}%"></i></div>
+      ${ziel ? `<p class="status status-${esc(stand.stufe)}">${esc(stand.text)}</p>` : ''}
+      <div class="kv"><span>Protein <b class="akzent">${zahl(t.protein, 0)} g</b> / ${zahl(pz, 0)} g</span><span class="hint">${t.training ? `Training +${zahl(t.training, 0)} kcal` : ''}</span></div>
+      ${ziel ? '' : '<a class="link" href="#/einstellungen/koerper">GRÖSSE UND ALTER EINTRAGEN ›</a>'}
     </section>
     ${barcodeBereich()}
-    <form class="card" data-form="essen">
-      <span class="label">Von Hand eintragen · z. B. Selbstgekochtes</span>
-      <label class="field">Mahlzeit<input name="mahlzeit" required placeholder="z. B. Linsen-Curry mit Reis"></label>
-      <div class="grid2">
-        <label class="field">kcal<input name="kcal" type="number" inputmode="numeric"></label>
-        <label class="field">Protein g<input name="eiweiss" type="number" inputmode="decimal" step="0.5"></label>
-      </div>
-      <button class="btn ghost" type="submit">Eintragen</button>
-    </form>
+    ${handForm()}
     <section class="card">
       <span class="label">Heute erfasst</span>
       ${heuteListe.length
         ? heuteListe
-            .map((e) => `<div class="row">
-              <span class="quelle">${esc(e.quelle === 'barcode' ? 'Scan' : 'Hand')}</span>
-              <span class="grow">${esc(e.mahlzeit)}${e.menge ? ` <span class="hint">· ${esc(e.menge)} g</span>` : ''}</span>
+            .map((e) => `<div class="row ess-zeile">
+              ${essBild(e)}
+              <span class="grow">${esc(e.mahlzeit)}<span class="label">${zahl(e.eiweiss, 0)} G PROTEIN${e.menge ? ` · ${esc(e.menge)} G` : ''} · ${esc(e.quelle === 'barcode' ? 'SCAN' : 'HAND')}</span></span>
               <span class="mono">${zahl(e.kcal, 0)} kcal</span>
               <button class="icon" type="button" data-action="essen-del" data-id="${esc(e.id)}" aria-label="${esc(e.mahlzeit)} löschen">×</button>
             </div>`)
@@ -144,12 +205,39 @@ export function viewEssen() {
     </section>
     ${zuletzt.length
       ? `<section class="card"><span class="label">Zuletzt gegessen · mit einem Tipp nochmal</span>${zuletzt
-          .map((e) => `<button class="row row-btn" type="button" data-action="essen-nochmal" data-id="${esc(e.id)}"><span class="grow">${esc(e.mahlzeit)}</span><span class="mono">${zahl(e.kcal, 0)} kcal</span><span class="tag-mini">＋</span></button>`)
+          .map((e) => `<button class="row row-btn ess-zeile" type="button" data-action="essen-nochmal" data-id="${esc(e.id)}">${essBild(e)}<span class="grow">${esc(e.mahlzeit)}</span><span class="mono">${zahl(e.kcal, 0)} kcal</span><span class="tag-mini">＋</span></button>`)
           .join('')}</section>`
       : ''}`;
 }
 
 export const aktionen = {
+  async 'hand-feld'(el) {
+    const feld = el.id.replace('hand-', '');
+    hand[feld] = el.value;
+    if (feld === 'mahlzeit') {
+      const sym = document.getElementById('hand-symbol');
+      if (sym) sym.textContent = symbolFuer(el.value);
+    }
+  },
+
+  async foto(el) {
+    const datei = el.files && el.files[0];
+    if (!datei) return;
+    hand.laedt = true;
+    store.aktualisieren();
+    try {
+      hand.foto = await fotoVerkleinern(datei);
+    } finally {
+      hand.laedt = false;
+      store.aktualisieren();
+    }
+  },
+
+  async 'foto-weg'() {
+    hand.foto = '';
+    store.aktualisieren();
+  },
+
   async 'essen-scan'() {
     await scanner.oeffnen((code) => {
       if (code.length < 6) {
@@ -204,6 +292,7 @@ export const formulare = {
       menge: gramm,
       barcode: bc.code,
       quelle: 'barcode',
+      bild: p.bild || '',
     });
     toast(`${p.name} eingetragen`);
     bc.status = '';
@@ -220,13 +309,15 @@ export const formulare = {
     await store.speichern('essen', {
       datum: iso(),
       mahlzeit,
-      kcal: Number(f.get('kcal')) || 0,
-      eiweiss: Number(f.get('eiweiss')) || 0,
+      kcal: Math.round(leseZahl(f.get('kcal'))),
+      eiweiss: Math.round(leseZahl(f.get('eiweiss')) * 10) / 10,
       menge: '',
       barcode: '',
       quelle: 'hand',
+      bild: hand.foto || '',
     });
-    form.reset();
+    Object.assign(hand, { mahlzeit: '', kcal: '', eiweiss: '', foto: '' });
+    store.aktualisieren();
     toast('Essen eingetragen');
   },
 };

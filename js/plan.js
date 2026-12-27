@@ -1,5 +1,5 @@
 // Trainingspläne: Daten anlegen, ändern, löschen. Die Ansicht dazu ist views/plan.js.
-// plaene: { id, name, pos }   plan: { id, planId, pos, uebungId, saetze, wdh }
+// plaene: { id, name, pos, bildText, motiv }   plan: { id, planId, pos, uebungId, saetze, wdh }
 import * as store from './store.js';
 import { ALTE_IDS } from './uebungsdb.js';
 
@@ -42,6 +42,16 @@ export async function umbenennen(planId, name) {
   const neu = String(name || '').trim();
   if (!neu || neu === p.name) return;
   await store.speichern('plaene', { ...p, name: neu });
+}
+
+// Titelbild: Text im Bild und Motiv (0–5)
+export async function bildAendern(planId, patch) {
+  const p = planVon(planId);
+  if (!p) throw new Error('Plan nicht gefunden');
+  const neu = { ...p };
+  if ('bildText' in patch) neu.bildText = String(patch.bildText || '').trim().slice(0, 40);
+  if ('motiv' in patch) neu.motiv = Number(patch.motiv) || 0;
+  await store.speichern('plaene', neu);
 }
 
 export async function uebungHinzufuegen(planId, uebungId, saetze = 3, wdh = 10) {

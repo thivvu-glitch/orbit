@@ -42,15 +42,6 @@ export function addMonate(d, n) {
 
 export const WOCHENTAG = ['SO', 'MO', 'DI', 'MI', 'DO', 'FR', 'SA'];
 
-// Haushalt (zurzeit ausgeblendet): Wochenaufgaben gelten als erledigt, wenn sie seit Montag gemacht wurden,
-// Monatsaufgaben, wenn sie im laufenden Kalendermonat gemacht wurden.
-export function istErledigt(item, bereich, now = new Date()) {
-  if (!item.letzte) return false;
-  const d = parseIso(item.letzte);
-  if (bereich === 'woche') return d >= montag(now);
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-}
-
 // Zahl mit Schweizer Schreibweise, z. B. 82,5 oder 1’200 (Kommastelle mit Komma)
 export function zahl(n, stellen = 1) {
   return Number(n || 0).toLocaleString('de-CH', { maximumFractionDigits: stellen });
@@ -183,36 +174,4 @@ export function zuletztText(datum, jetzt = new Date()) {
   if (tage <= 0) return 'heute';
   if (tage === 1) return 'gestern';
   return `vor ${tage} Tagen`;
-}
-
-// ---------- Kalender (Orga, zurzeit ausgeblendet) ----------
-export function ics(termine, aufgaben) {
-  const ohne = (s) => String(s).replace(/-/g, '');
-  const zeilen = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Orbit//DE', 'CALSCALE:GREGORIAN'];
-  for (const t of termine) {
-    const zeit = (t.zeit || '09:00').replace(':', '') + '00';
-    zeilen.push(
-      'BEGIN:VEVENT',
-      `UID:${t.id}@alltag`,
-      `DTSTAMP:${stempel()}`,
-      `DTSTART:${ohne(t.datum)}T${zeit}`,
-      `DURATION:PT${Number(t.dauer) || 60}M`,
-      `SUMMARY:${icsText(t.titel)}`,
-      'END:VEVENT'
-    );
-  }
-  for (const a of aufgaben) {
-    if (!a.faellig) continue;
-    zeilen.push(
-      'BEGIN:VEVENT',
-      `UID:${a.id}@alltag`,
-      `DTSTAMP:${stempel()}`,
-      `DTSTART;VALUE=DATE:${ohne(a.faellig)}`,
-      `DTEND;VALUE=DATE:${ohne(iso(addTage(parseIso(a.faellig), 1)))}`,
-      `SUMMARY:${icsText(a.titel)}`,
-      'END:VEVENT'
-    );
-  }
-  zeilen.push('END:VCALENDAR');
-  return zeilen.join('\r\n');
 }

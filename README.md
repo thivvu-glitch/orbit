@@ -2,19 +2,23 @@
 
 Orbit ist deine persönliche Web-App für **Training** und **Ernährung**. Sie läuft im Browser und auf dem iPhone (über Safari zum Home-Bildschirm hinzufügen). Die Daten liegen lokal im Browser und optional in einer Google Sheets-Tabelle. Alles ist gratis.
 
-Haushalt, Einkauf und Orga sind zurzeit ausgeblendet. Ihre Dateien liegen noch in `js/views/` (haushalt.js, einkauf.js, orga.js) und können später zurückkommen. Ihre Daten im Sheet bleiben unverändert.
+Unten gibt es vier Bereiche: **Home** (Übersicht mit Kurven und Bewertung deiner Kalorien), **Training** (deine Pläne), **Ernährung** und **Mehr** (Körper und Ziel, Design, Übungspool, Verlauf, Google Sheets).
 
 ## Aufbau
 
-- `index.html`, `css/style.css`: Oberfläche (dunkles Olivgrün, futuristisch, fürs iPhone gebaut)
-- `js/app.js`: Routing, Navigation unten (Training, Übungen, Ernährung, Mehr), Ereignisse
-- `js/logic.js`: Rechenlogik ohne Oberfläche (Gewichtsvorschlag, Kalorien, Statistik)
+- `index.html`, `css/style.css`: Oberfläche (dunkel, futuristisch, fürs iPhone gebaut)
+- `js/app.js`: Routing, Navigation unten (Home, Training, Ernährung, Mehr), Design, Ereignisse
+- `js/logic.js`: Rechenlogik ohne Oberfläche (Gewichtsvorschlag, Kalorien pro Übung, Statistik)
+- `js/energie.js`: Verbrauch pro Tag, Bewertung der Tagesbilanz, Gewichtstrend
+- `js/farbe.js`: Farben und Schriften aus deiner Auswahl, Umfärben der Zeichnungen
+- `js/titelbild.js`: Titelbilder der Pläne aus Text und Motiv
+- `js/symbole.js`: Symbol für eine Mahlzeit aus ihrem Namen
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
 - `js/plan.js`: Trainingspläne anlegen, ändern, löschen; räumt beim Start Daten aus früheren Versionen auf
 - `js/uebungsdb.js`: Übungen aus `data/uebungen.json` und deine eigenen
 - `js/scanner.js`: Strichcode mit der Kamera lesen (Bibliothek html5-qrcode in `assets/vendor/`, Apache-2.0)
 - `sw.js`: Service Worker, damit die App auch ohne Netz startet
-- `js/views/`: `fitness.js` (Training: Pläne und Statistik), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
+- `js/views/`: `home.js` (Home), `fitness.js` (Training: Pläne), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
 - `data/uebungen.json`, `assets/uebungen/`: 269 gezeichnete Übungen (siehe unten)
 - `tools/uebungen_bauen.py`: baut die Übungsliste und die Zeichnungen aus den Everkinetic-Daten neu
 - `apps-script/Code.gs`: Backend, wird in die Google Tabelle eingefügt
@@ -34,13 +38,15 @@ Haushalt, Einkauf und Orga sind zurzeit ausgeblendet. Ihre Dateien liegen noch i
    - Zugriff: **Jeder**
    - Die Web-App-URL kopieren. Der Token schützt die Daten, nicht die URL.
 
-Die Tabellen-Tabs (`plaene`, `plan`, `training`, `einheiten`, `essen`, `uebungen`) entstehen beim ersten Speichern automatisch.
+Die Tabellen-Tabs (`training`, `einheiten`, `plaene`, `plan`, `essen`, `gewicht`, `uebungen`) entstehen beim ersten Speichern automatisch.
 
 ### 2. App verbinden
 
 1. Repo auf GitHub anlegen und die Dateien hochladen.
 2. **Settings → Pages**: Branch `main`, Ordner `/ (root)`. Die App ist dann unter der Pages-Adresse erreichbar.
-3. App öffnen, unten auf **Mehr** tippen: Web-App-URL und Token eintragen, dann **Verbindung testen**. Dort setzt du auch Körpergewicht, Kalorien- und Protein-Ziel.
+3. App öffnen, unten auf **Mehr** tippen: Web-App-URL und Token eintragen, dann **Verbindung testen**. Dort trägst du auch Grösse, Alter und dein Ziel ein.
+
+Wichtig fürs iPhone: Die App auf dem Home-Bildschirm hat einen eigenen Speicher, getrennt von Safari. URL und Token gibst du dort einmal ein. Danach holt sie alle Daten aus dem Sheet.
 
 Ohne Verbindung läuft die App komplett lokal im Browser. Daten bleiben dann auf dem Gerät.
 
@@ -56,14 +62,25 @@ npm start
 
 Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server 8000`.
 
+## Home
+
+- **Ernährung heute:** gegessen, dein Ziel für heute und dein geschätzter Verbrauch, dazu Protein. Solange der Tag läuft, zeigt Orbit, wie viel noch Platz hat, und warnt, wenn du schon darüber bist.
+- **Gestern:** die ganze Tagesbilanz (gegessen − Verbrauch) mit Bewertung: «Passt perfekt», «Etwas zu viel/wenig» oder «Eher nicht», und was das ungefähr in Gramm Fett bedeutet.
+- **Letzte 7 Tage:** Balken pro Tag um die Null-Linie, das Feld dahinter ist dein Zielbereich. Darunter der Schnitt und was er pro Woche ausmacht, und was die Waage in der gleichen Zeit sagt.
+- **Körpergewicht:** jeden Tag (am besten morgens) eintragen. Die Kurve zeigt den 7-Tage-Schnitt, damit Tagesschwankungen nicht stören.
+- **Kraft:** das aktuellste Gewicht für Bankdrücken, Kniebeuge und Kreuzheben mit kleiner Kurve, und diese Woche (Trainings, Sätze, kcal).
+
 ## Training
 
-- **Training (Startseite):** oben die Statistik mit dem aktuellsten Gewicht für Bankdrücken, Kniebeuge und Kreuzheben (schwerster Satz im letzten Training, mit Unterschied zum Training davor und kleiner Kurve), darunter diese Woche (Trainings, Sätze, kcal). Dann deine Pläne: Der Plan, den du am längsten nicht trainiert hast, steht als «Als Nächstes» oben. Ohne Plan gibt es einen Knopf für einen Plan mit den drei Grundübungen.
+- **Training (Pläne):** jeder Plan als Karte mit Titelbild. Der Plan, den du am längsten nicht trainiert hast, steht als «Als Nächstes» oben. Ohne Plan gibt es einen Knopf für einen Plan mit den drei Grundübungen.
+- **Titelbild:** im Plan auf «Bild ändern» tippen. Du schreibst einen Text (zum Beispiel «Push Day») und wählst eines von sechs Motiven (Orbit, Gelände, Raster, Puls, Splitter, Hantel) oder «Zufall». Orbit zeichnet das Bild selbst, gratis und ohne Netz, in deiner Design-Farbe.
 - **Plan bearbeiten:** auf einen Plan tippen. Name ändern, Übungen aufklappen und Sätze, Wiederholungen und Reihenfolge einstellen oder die Übung entfernen. «Übung aus dem Pool» öffnet den Pool im Hinzufügen-Modus. Alles wird sofort gespeichert.
 - **Training läuft:** eine Übung nach der anderen mit Zeichnung (Start und Ende), Gewichtsvorschlag, Sätzen zum Abhaken und den Kalorien bisher. Nach jedem abgehakten Satz läuft die **Pause** rückwärts (Grundübungen 2:30, alle anderen 1:30), mit −30 und +30 Sekunden und einem Knopf zum Beenden. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst. Beim Beenden gehen alle abgehakten Sätze ins Sheet.
-- **Verlauf:** über die Statistik-Kacheln oder «Alle». Kurve des schwersten Gewichts pro Training, Bestwert und die letzten Trainings, für jede Übung, die du trainiert hast.
+- **Verlauf:** über die Kraft-Kacheln auf der Home-Seite oder unter Mehr. Kurve des schwersten Gewichts pro Training, Bestwert und die letzten Trainings, für jede Übung, die du trainiert hast.
 
 ## Übungspool
+
+Den Pool findest du unter **Mehr → Übungspool**, und im Plan über «Übung aus dem Pool».
 
 - **269 Übungen**, alle als Strichzeichnung (keine Fotos von echten Menschen), mit deutschem Namen, Muskelgruppe, Gerät und Anleitung (auf Englisch).
 - **Suchen** geht auf Deutsch und Englisch, auch nach Muskeln (z. B. «Bizeps»). Häufige Übungen stehen zuerst.
@@ -74,27 +91,39 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 ## Wie die Zahlen entstehen
 
 - **Gewichtsvorschlag:** Hast du im letzten Training mit dieser Übung alle Wiederholungen geschafft, schlägt die App das Gewicht plus einen Schritt vor (Langhantel, Kabel und Multipresse 2,5 kg, Kurzhantel 2 kg, Maschine 5 kg). Sonst bleibt das Gewicht gleich. Bei Übungen mit Körpergewicht kommt der Tipp «eine Wiederholung mehr».
-- **Kalorien pro Übung:** Schätzung nach der MET-Formel: MET × Körpergewicht × Zeit. Ein Satz zählt mit Pause 2,5 Minuten. MET: Grundübungen 5, Isolationsübungen 3,5, Halteübungen 2,8. Das Körpergewicht stellst du unter **Mehr** ein. Das ist eine Faustregel, kein Messwert.
+- **Kalorien pro Übung:** Schätzung nach der MET-Formel: MET × Körpergewicht × Zeit. Ein Satz zählt mit Pause 2,5 Minuten. MET: Grundübungen 5, Isolationsübungen 3,5, Halteübungen 2,8. Das Körpergewicht kommt aus deinem Gewichtsverlauf (Home). Das ist eine Faustregel, kein Messwert.
+- **Verbrauch pro Tag:** Grundumsatz nach der Formel von Mifflin-St Jeor (aus Gewicht, Grösse, Alter, Geschlecht) mal einem Faktor für den Alltag ohne Training (sitzend 1,25, teils auf den Beinen 1,4, viel auf den Beinen 1,55), plus die Kalorien deiner Trainings an diesem Tag. Die Formel liegt bei den meisten Menschen bis etwa 10 % neben dem gemessenen Wert. Läuft dein Gewicht über Wochen anders als erwartet, trag unter **Mehr → Eigene Werte** deinen eigenen Bedarf ein.
+- **Bewertung:** Ziel «Muskeln aufbauen, Fett verlieren» (Rekomposition): Eine Tagesbilanz von −150 bis −500 kcal passt perfekt. Abnehmen −300 bis −750, Halten −200 bis +200, Zunehmen +150 bis +450. Bis 250 kcal daneben heisst «etwas zu viel/wenig», mehr «eher nicht».
+- **Fett:** 1 kg Körperfett entspricht rund 7700 kcal.
+- **Protein-Ziel:** 2 g pro kg Körpergewicht (Studien zum Muskelaufbau nennen 1,6 bis 2,2 g/kg). Ein eigenes Ziel geht unter **Mehr → Eigene Werte**.
 - **Diese Woche:** zählt ab Montag.
 
 ## Ernährung
 
-- **Bilanz für heute:** Kalorien und Protein, das Ziel wächst mit den Kalorien aus dem Training.
-- **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach wählst du die Menge (1 Portion, 50 g, 100 g …) und trägst ein. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
-- **Von Hand:** für Selbstgekochtes, mit kcal und Protein. Was du schon einmal gegessen hast, trägst du mit einem Tipp nochmal ein.
+- **Bilanz für heute:** Kalorien und Protein, das Ziel richtet sich nach deinem Verbrauch und wächst mit den Kalorien aus dem Training.
+- **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach siehst du das Produktbild, wählst die Menge (1 Portion, 50 g, 100 g …) und trägst ein. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
+- **Von Hand:** für Selbstgekochtes, mit kcal und Protein. Mit **Foto** machst du ein Bild mit der Kamera oder nimmst eines aus der Galerie. Orbit verkleinert es auf ein kleines Quadrat, damit es ins Sheet passt. Ohne Foto zeigt Orbit ein passendes Symbol (🍛 bei Curry, 🥤 bei einem Shake …). Was du schon einmal gegessen hast, trägst du mit einem Tipp nochmal ein.
 
-## Farbstil
+## Design
 
-Unter **Mehr → Design** gibt es drei Stile: **Oliv** (Standard), **Oliv & Gold** (olivgrüne Linien und Zeichnungen, goldene Knöpfe und Zahlen) und **Schwarz & Gold** (warmes Schwarz, alles in Gold, auch die Zeichnungen). Der Stil gilt für die ganze App und bleibt auf dem Gerät gespeichert.
+Unter **Mehr → Design** stellst du alles selbst ein:
+
+- **Farbschema:** fertige Vorschläge (Oliv, Oliv & Gold, Schwarz & Gold, Grasgrün, Eis) als Startpunkt.
+- **Akzentfarbe:** für Knöpfe, Zahlen und Kurven. Neun Farben zur Auswahl oder mit dem Farbwähler jede beliebige Farbe. Zu dunkle Farben hellt Orbit etwas auf, damit sie auf dem dunklen Grund lesbar bleiben.
+- **Linien und Zeichnungen:** wie die Akzentfarbe oder eine eigene Farbe. Auch die Übungszeichnungen werden in diese Farbe umgefärbt.
+- **Hintergrund:** getönt (fast schwarz im Ton deiner Farbe) oder neutrales Schwarz.
+- **Schrift:** Futuristisch (Chakra Petch), Sportlich (Barlow Condensed), Modern (Space Grotesk), Rund (Nunito) oder die Systemschrift des iPhones. Die Schriften kommen gratis von Google Fonts.
+
+Das Design bleibt auf dem Gerät gespeichert.
 
 ## Ohne Netz
 
 - Die App startet auch ohne Empfang (Service Worker): Sie nimmt zuerst das Netz, damit Updates sofort da sind, sonst die gespeicherte Kopie.
-- Ist Google Sheets verbunden und das Netz weg, merkt sich die App jede Änderung und sendet sie später in der richtigen Reihenfolge, sobald wieder Empfang da ist. Auf der Trainingsseite steht dann «… Änderungen warten aufs Netz». Unter **Mehr** gibt es «Jetzt senden».
+- Ist Google Sheets verbunden und das Netz weg, merkt sich die App jede Änderung und sendet sie später in der richtigen Reihenfolge, sobald wieder Empfang da ist. Auf der Home- und der Trainingsseite steht dann «… Änderungen warten aufs Netz». Unter **Mehr** gibt es «Jetzt senden».
 
 ## Tests
 
 ```bash
-npm test        # Logik, Übungsdaten (alle Zeichnungen vorhanden) und ein Durchlauf durch alle Ansichten
+npm test        # Logik, Energie, Farben, Übungsdaten (alle Zeichnungen vorhanden) und ein Durchlauf durch alle Ansichten
 npm run check   # Syntax aller Module
 ```

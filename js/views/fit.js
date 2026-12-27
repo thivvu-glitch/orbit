@@ -2,12 +2,32 @@
 import * as store from '../store.js';
 import { esc } from '../ui.js';
 import { zahl } from '../logic.js';
+import { proteinZiel as proteinZielBerechnet } from '../energie.js';
 
 export const FARBE = '#A4C06D';
 
-export const kg = () => Number(store.getEinstellungen().kg) || 83;
-export const kcalZiel = () => Number(store.getEinstellungen().kcalZiel) || 2600;
-export const proteinZiel = () => Number(store.getEinstellungen().proteinZiel) || 0;
+// Körpergewicht: letzter Eintrag im Gewichtsverlauf, sonst der Wert aus den Einstellungen
+export function kg() {
+  const letzter = [...store.alle('gewicht')]
+    .filter((e) => Number(e.kg) > 0)
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+  return letzter ? Number(letzter.kg) : Number(store.getEinstellungen().kg) || 83;
+}
+
+// Angaben für den Kalorienverbrauch (Mehr → Körper und Ziel)
+export function profil() {
+  const e = store.getEinstellungen();
+  return {
+    kg: kg(),
+    cm: Number(e.cm) || 0,
+    alter: Number(e.alter) || 0,
+    geschlecht: e.geschlecht === 'w' ? 'w' : 'm',
+    alltag: e.alltag || 'sitzend',
+    eigenerBedarf: Number(e.eigenerBedarf) || 0,
+  };
+}
+export const zielId = () => store.getEinstellungen().ziel || 'rekomp';
+export const proteinZiel = () => proteinZielBerechnet(kg(), store.getEinstellungen().proteinZiel);
 export const zahlDe = (n) => zahl(n, 2);
 
 const PFADE = {
@@ -28,6 +48,11 @@ const PFADE = {
   lupe: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   flamme: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1.5 1 2.5 2 3 4 1-2 0-5 0-7z"/>',
   kurve: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
+  haus: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+  waage: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0"/><path d="M12 10l1.5-2"/>',
+  kamera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  wuerfel: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="9" cy="15" r="1" fill="currentColor"/>',
+  pinsel: '<path d="M14 4l6 6-8 8H6v-6z"/><path d="M11 7l6 6"/>',
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/>',
 };
 

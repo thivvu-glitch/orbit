@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node --test tests/logic.test.mjs tests/uebungsdb.test.mjs tests/views.test.mjs tests/offline.test.mjs",
-    "check": "node --check js/app.js && node --check js/store.js && node --check js/logic.js && node --check js/seed.js && node --check js/ui.js && node --check js/uebungsdb.js && node --check js/plan.js && node --check js/views/fit.js && node --check js/views/fitness.js && node --check js/views/plan.js && node --check js/views/training.js && node --check js/views/pool.js && node --check js/views/fortschritt.js && node --check js/views/essen.js && node --check js/views/einstellungen.js && node --check js/scanner.js && node --check sw.js"
+    "test": "node --test tests/logic.test.mjs tests/uebungsdb.test.mjs tests/views.test.mjs tests/offline.test.mjs tests/energie.test.mjs",
+    "check": "node --check js/app.js && node --check js/store.js && node --check js/logic.js && node --check js/seed.js && node --check js/ui.js && node --check js/uebungsdb.js && node --check js/plan.js && node --check js/views/fit.js && node --check js/views/fitness.js && node --check js/views/plan.js && node --check js/views/training.js && node --check js/views/pool.js && node --check js/views/fortschritt.js && node --check js/views/essen.js && node --check js/views/einstellungen.js && node --check js/scanner.js && node --check js/energie.js && node --check js/farbe.js && node --check js/titelbild.js && node --check js/symbole.js && node --check js/views/home.js && node --check sw.js"
   },
   "engines": {
     "node": ">=20"

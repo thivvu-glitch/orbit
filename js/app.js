@@ -1,6 +1,5 @@
-// Einstieg: Routing, Navigation, Ereignisse (Event-Delegation).
-// Bereiche: Training, Übungen, Ernährung, Mehr. Haushalt, Einkauf und Orga sind zurzeit ausgeblendet
-// (ihre Dateien liegen noch in js/views und kommen bei Bedarf zurück).
+// Einstieg: Routing, Navigation, Design, Ereignisse (Event-Delegation).
+// Bereiche: Home, Training, Ernährung, Mehr (dort auch der Übungspool und der Verlauf).
 import * as store from './store.js';
 import { toast } from './ui.js';
 import { ladeUebungen } from './uebungsdb.js';
@@ -12,9 +11,12 @@ import * as pool from './views/pool.js';
 import * as fortschritt from './views/fortschritt.js';
 import * as essen from './views/essen.js';
 import * as einstellungen from './views/einstellungen.js';
+import * as home from './views/home.js';
 import { icon } from './views/fit.js';
+import { designVon, variablen, cssText, schriftUrl } from './farbe.js';
 
 const ROUTEN = {
+  home: home.viewHome,
   training: fitness.viewTraining,
   plan: planView.viewPlan,
   einheit: training.viewEinheit,
@@ -27,13 +29,13 @@ const ROUTEN = {
 
 // Navigation unten: Route, Beschriftung, Symbol und die Routen, bei denen der Tab leuchtet
 const NAV = [
-  { id: 'training', label: 'TRAINING', icon: 'hantel', routen: ['training', 'plan', 'einheit', 'verlauf'] },
-  { id: 'uebungen', label: 'ÜBUNGEN', icon: 'raster', routen: ['uebungen', 'uebung'] },
+  { id: 'home', label: 'HOME', icon: 'haus', routen: ['home'] },
+  { id: 'training', label: 'TRAINING', icon: 'hantel', routen: ['training', 'plan', 'einheit'] },
   { id: 'essen', label: 'ERNÄHRUNG', icon: 'blatt', routen: ['essen'] },
-  { id: 'einstellungen', label: 'MEHR', icon: 'zahnrad', routen: ['einstellungen'] },
+  { id: 'einstellungen', label: 'MEHR', icon: 'zahnrad', routen: ['einstellungen', 'uebungen', 'uebung', 'verlauf'] },
 ];
 
-export const MODULE = [fitness, planView, training, pool, fortschritt, essen, einstellungen];
+export const MODULE = [home, fitness, planView, training, pool, fortschritt, essen, einstellungen];
 const AKTIONEN = Object.assign({}, ...MODULE.map((m) => m.aktionen));
 const FORMULARE = Object.assign({}, ...MODULE.map((m) => m.formulare));
 
@@ -42,30 +44,53 @@ const nav = document.getElementById('nav');
 
 // Route aus der Adresse, z. B. #/uebung/ek0042 → { r: 'uebung', param: 'ek0042' }
 function aktuelleRoute() {
-  const [r, ...rest] = (location.hash.replace(/^#\//, '') || 'training').split('/');
+  const [r, ...rest] = (location.hash.replace(/^#\//, '') || 'home').split('/');
   const param = decodeURIComponent(rest.join('/'));
-  return ROUTEN[r] ? { r, param } : { r: 'training', param: '' };
+  return ROUTEN[r] ? { r, param } : { r: 'home', param: '' };
 }
 
-function zeichneNav(r) {
+function zeichneNav(r, param) {
+  // Übungen für einen Plan aussuchen gehört zum Training
+  const tab = r === 'uebungen' && param ? 'training' : (NAV.find((n) => n.routen.includes(r)) || NAV[0]).id;
   nav.innerHTML = NAV.map((n) => {
-    const an = n.routen.includes(r);
+    const an = n.id === tab;
     return `<a href="#/${n.id}" class="${an ? 'an' : ''}" ${an ? 'aria-current="page"' : ''}>${icon(n.icon, 22)}<span>${n.label}</span></a>`;
   }).join('');
 }
 
-// Farbstil aus den Einstellungen: oliv (Standard), oliv-gold, gold
-const STIL_GRUND = { oliv: '#0A0C07', 'oliv-gold': '#0A0C07', gold: '#0B0A07' };
-function stilAnwenden() {
-  const stil = STIL_GRUND[store.getEinstellungen().stil] ? store.getEinstellungen().stil : 'oliv';
-  if (stil === 'oliv') delete document.documentElement.dataset.stil;
-  else document.documentElement.dataset.stil = stil;
+// Design aus den Einstellungen: Farben, Schrift. Die fertigen Werte merkt sich die App auch für den
+// nächsten Start (index.html setzt sie vor dem ersten Zeichnen, damit nichts aufblitzt).
+let letztesDesign = '';
+function designAnwenden() {
+  const d = designVon(store.getEinstellungen());
+  const schluessel = JSON.stringify(d);
+  if (schluessel === letztesDesign) return;
+  letztesDesign = schluessel;
+  const vars = variablen(d);
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  delete root.dataset.stil;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', STIL_GRUND[stil]);
+  if (meta) meta.setAttribute('content', vars['--grund']);
+  const url = schriftUrl(d.schrift);
+  let link = document.getElementById('schriften');
+  if (!link) {
+    link = document.createElement('link');
+    link.id = 'schriften';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }
+  if (url && link.getAttribute('href') !== url) link.setAttribute('href', url);
+  if (!url) link.removeAttribute('href');
+  try {
+    localStorage.setItem('orbit.design', JSON.stringify({ css: cssText(vars), schrift: url, grund: vars['--grund'] }));
+  } catch {
+    /* Speicher gesperrt */
+  }
 }
 
 function zeichne() {
-  stilAnwenden();
+  designAnwenden();
   const { r, param } = aktuelleRoute();
   const schluessel = param ? `${r}/${param}` : r;
   // Fokus und Cursor merken, damit z. B. die Suche beim Tippen nicht den Fokus verliert
@@ -82,8 +107,11 @@ function zeichne() {
   view.innerHTML = ROUTEN[r](param);
   view.dataset.route = schluessel;
   view.scrollTop = gleicheRoute ? merke : 0;
-  zeichneNav(r);
+  zeichneNav(r, param);
   uhrenStellen();
+  // Sprungziel, z. B. #/einstellungen/koerper
+  const sprung = !gleicheRoute && view.querySelector('[data-ziel]');
+  if (sprung) sprung.scrollIntoView({ block: 'start' });
   if (fokusId && gleicheRoute) {
     const el = document.getElementById(fokusId);
     if (el) {
@@ -139,6 +167,19 @@ document.addEventListener('submit', (e) => {
 });
 
 window.addEventListener('hashchange', zeichne);
+
+// Produktbild lädt nicht (z. B. ohne Netz): stattdessen das Symbol zeigen
+document.addEventListener(
+  'error',
+  (e) => {
+    const img = e.target;
+    const rahmen = img && img.tagName === 'IMG' ? img.closest('.ess-bild') : null;
+    if (!rahmen || !rahmen.dataset.symbol) return;
+    rahmen.classList.add('symbol');
+    rahmen.textContent = rahmen.dataset.symbol;
+  },
+  true
+);
 
 // Uhr im Training läuft, ohne die Seite neu zu zeichnen
 function zeit(ms) {

@@ -12,14 +12,24 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <script>
-    // Farbstil vor dem ersten Zeichnen setzen, damit nichts aufblitzt
-    try {
-      var stil = (JSON.parse(localStorage.getItem('alltag.einstellungen')) || {}).stil;
-      if (stil && stil !== 'oliv') document.documentElement.dataset.stil = stil;
-    } catch (e) {}
+    // Gewähltes Design (Farben, Schrift) vor dem ersten Zeichnen setzen, damit nichts aufblitzt
+    (function () {
+      var standard = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap';
+      var d = null;
+      try { d = JSON.parse(localStorage.getItem('orbit.design')); } catch (e) {}
+      if (d && d.css) document.documentElement.style.cssText = d.css;
+      if (d && d.grund) document.querySelector('meta[name="theme-color"]').setAttribute('content', d.grund);
+      var url = d && typeof d.schrift === 'string' ? d.schrift : standard;
+      if (url) {
+        var link = document.createElement('link');
+        link.id = 'schriften';
+        link.rel = 'stylesheet';
+        link.href = url;
+        document.head.appendChild(link);
+      }
+    })();
   </script>
 </head>
 <body>

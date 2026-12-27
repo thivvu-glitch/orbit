@@ -1,12 +1,13 @@
 // Service Worker: Orbit startet auch ohne Netz (z. B. im Gym ohne Empfang).
 // Strategie: zuerst das Netz (damit Updates sofort da sind), sonst die gespeicherte Kopie.
 // Bei schwachem Netz nach 3,5 Sekunden die gespeicherte Kopie nehmen; das Netz aktualisiert sie im Hintergrund.
-const CACHE = 'orbit-v1';
+const CACHE = 'orbit-v2';
 const GRUNDGERUEST = [
   './', 'index.html', 'css/style.css', 'data/uebungen.json', 'assets/favicon.png', 'assets/apple-touch-icon.png',
   'js/app.js', 'js/store.js', 'js/logic.js', 'js/seed.js', 'js/ui.js', 'js/uebungsdb.js', 'js/plan.js', 'js/scanner.js',
   'js/views/fit.js', 'js/views/fitness.js', 'js/views/plan.js', 'js/views/training.js', 'js/views/pool.js',
-  'js/views/fortschritt.js', 'js/views/essen.js', 'js/views/einstellungen.js',
+  'js/views/fortschritt.js', 'js/views/essen.js', 'js/views/einstellungen.js', 'js/views/home.js',
+  'js/energie.js', 'js/farbe.js', 'js/titelbild.js', 'js/symbole.js',
 ];
 
 self.addEventListener('install', (e) => {

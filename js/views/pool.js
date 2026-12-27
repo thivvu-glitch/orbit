@@ -108,7 +108,7 @@ export function viewUebung(id) {
         <div><b>≈ ${esc(zahl(kcalUebung(u, 3, kg()), 0))}</b><span class="label">BEI 3 SÄTZEN</span></div>
         <div><b>${esc(zahl(u.met, 1))}</b><span class="label">MET</span></div>
       </div>
-      <p class="hint">Gerechnet mit deinem Körpergewicht von ${esc(zahl(kg()))} kg und rund 2,5 Minuten pro Satz inklusive Pause. Das Körpergewicht änderst du unter Mehr.</p>
+      <p class="hint">Gerechnet mit deinem Körpergewicht von ${esc(zahl(kg()))} kg und rund 2,5 Minuten pro Satz inklusive Pause. Dein Gewicht trägst du auf der Home-Seite ein.</p>
     </section>
     ${a ? `<a class="card verlauf-link" href="#/verlauf/${esc(u.id)}"><span class="grow"><span class="label">DEIN VERLAUF</span><b>Aktuell ${esc(zahl(a.kg))} kg · Bestwert ${esc(zahl(a.best))} kg</b></span>${icon('kurve')}</a>` : ''}
     <form class="card stack ecken akzent" data-form="uebung-hinzu">

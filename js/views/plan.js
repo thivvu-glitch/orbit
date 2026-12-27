@@ -6,6 +6,8 @@ import { uebungVon } from '../uebungsdb.js';
 import * as plan from '../plan.js';
 import { kg, icon, daumen } from './fit.js';
 import { starte } from './training.js';
+import { titelbild, MOTIVE, motivFuer } from '../titelbild.js';
+import { planCover } from './fitness.js';
 
 let offen = '';
 
@@ -18,6 +20,29 @@ function stepper(titel, feld, wert, zeilenId) {
       <button type="button" data-action="zeile-aendern" data-id="${esc(zeilenId)}" data-feld="${feld}" data-delta="1" aria-label="${esc(titel)} mehr">${icon('plus', 16)}</button>
     </span>
   </span>`;
+}
+
+let bildOffen = false;
+
+function titelKarte(p) {
+  const text = p.bildText || p.name;
+  const aktuell = p.motiv === '' || p.motiv == null ? motivFuer(text) : Number(p.motiv);
+  const cover = planCover(p, `PLAN ${plan.nummer(p.id)}`);
+  if (!bildOffen) {
+    return `<section class="titel-karte">${cover}
+      <button class="link bild-aendern" type="button" data-action="bild-offen">${icon('pinsel', 14)} BILD ÄNDERN</button>
+    </section>`;
+  }
+  return `<section class="card titel-karte offen">
+    ${cover}
+    <label class="field">Text im Bild<input id="bild-text" type="text" maxlength="40" value="${esc(text)}" data-change="plan-bildtext" data-id="${esc(p.id)}" placeholder="z. B. Push Day"></label>
+    <span class="label">MOTIV</span>
+    <div class="motive" role="group" aria-label="Motiv">${MOTIVE.map((name, i) => `<button class="motiv ${i === aktuell ? 'an' : ''}" type="button" data-action="plan-motiv" data-id="${esc(p.id)}" data-wert="${i}" aria-pressed="${i === aktuell}">${titelbild(text, i)}<span>${esc(name)}</span></button>`).join('')}</div>
+    <div class="zeile2">
+      <button class="btn ghost" type="button" data-action="plan-motiv-zufall" data-id="${esc(p.id)}">${icon('wuerfel', 18)} ZUFALL</button>
+      <button class="btn" type="button" data-action="bild-offen">FERTIG</button>
+    </div>
+  </section>`;
 }
 
 export function viewPlan(id) {
@@ -61,6 +86,7 @@ export function viewPlan(id) {
       <input class="titel-eingabe" id="plan-name" type="text" value="${esc(p.name)}" data-change="plan-name" data-id="${esc(id)}" aria-label="Name des Plans" maxlength="40">
       <span class="sub">${zeilen.length} ÜBUNGEN · ≈ ${esc(minutenFuer(saetze))} MIN · ≈ ${esc(zahl(kcal, 0))} KCAL · WIRD AUTOMATISCH GESPEICHERT</span>
     </header>
+    ${titelKarte(p)}
     ${zeilen.length ? `<ol class="card plan-liste">${liste}</ol>` : '<section class="card"><p class="hint">Noch keine Übungen in diesem Plan.</p></section>'}
     <a class="btn gestrichelt" href="#/uebungen/${esc(id)}">${icon('plus', 18)} ÜBUNG AUS DEM POOL</a>
     ${zeilen.length ? `<button class="btn" type="button" data-action="plan-start" data-id="${esc(id)}">TRAINING STARTEN ${icon('play', 18)}</button>` : ''}
@@ -68,6 +94,27 @@ export function viewPlan(id) {
 }
 
 export const aktionen = {
+  async 'bild-offen'() {
+    bildOffen = !bildOffen;
+    store.aktualisieren();
+  },
+
+  async 'plan-bildtext'(el) {
+    await plan.bildAendern(el.dataset.id, { bildText: el.value });
+  },
+
+  async 'plan-motiv'(el) {
+    await plan.bildAendern(el.dataset.id, { motiv: el.dataset.wert });
+  },
+
+  async 'plan-motiv-zufall'(el) {
+    const p = plan.planVon(el.dataset.id);
+    if (!p) return;
+    const jetzt = p.motiv === '' || p.motiv == null ? motivFuer(p.bildText || p.name) : Number(p.motiv);
+    const neu = (jetzt + 1 + Math.floor(Math.random() * (MOTIVE.length - 1))) % MOTIVE.length;
+    await plan.bildAendern(p.id, { motiv: neu });
+  },
+
   async 'plan-name'(el) {
     await plan.umbenennen(el.dataset.id, el.value);
   },

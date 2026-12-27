@@ -29,7 +29,8 @@ const pool = await import('../js/views/pool.js');
 const fortschritt = await import('../js/views/fortschritt.js');
 const essen = await import('../js/views/essen.js');
 const einstellungen = await import('../js/views/einstellungen.js');
-const MODULE = [fitness, planView, training, pool, fortschritt, essen, einstellungen];
+const home = await import('../js/views/home.js');
+const MODULE = [home, fitness, planView, training, pool, fortschritt, essen, einstellungen];
 
 await store.init();
 
@@ -39,6 +40,8 @@ function sauber(html, name) {
 }
 
 test('Leerer Start: alle Ansichten rendern', () => {
+  sauber(home.viewHome(), 'home');
+  assert.match(home.viewHome(), /ANGABEN EINTRAGEN/);
   sauber(fitness.viewTraining(), 'training');
   sauber(pool.viewUebungen(), 'uebungen');
   sauber(pool.viewUebung('ek0042'), 'uebung');
@@ -137,9 +140,10 @@ test('Training: starten, Sätze abhaken, speichern, beim nächsten Mal +2,5 kg',
   assert.equal(saetze.length, 3);
   assert.ok(saetze.every((t) => t.uebungId === 'ek0122' && t.gewicht === 100 && t.wdh === 5 && t.zielWdh === 5));
 
-  // Statistik und Vorschlag
-  const html = fitness.viewTraining();
-  sauber(html, 'training mit daten');
+  // Statistik (Home) und Vorschlag
+  sauber(fitness.viewTraining(), 'training mit daten');
+  const html = home.viewHome();
+  sauber(html, 'home mit daten');
   assert.match(html, /100<span class="einheit"> kg/);
   sauber(fortschritt.viewVerlauf('ek0122'), 'verlauf kniebeuge');
   training.starte(p.id);
@@ -172,7 +176,7 @@ test('Jede Aktion im HTML hat einen Handler, keine doppelten Namen', () => {
   const aktionen = Object.assign({}, ...MODULE.map((m) => m.aktionen));
   const formulare = Object.assign({}, ...MODULE.map((m) => m.formulare));
   const p = plan.plaene()[0];
-  const seiten = [fitness.viewTraining(), pool.viewUebungen(), pool.viewUebungen(p.id), pool.viewUebung('ek0042'), fortschritt.viewVerlauf(), essen.viewEssen(), einstellungen.viewEinstellungen(), planView.viewPlan(p.id)];
+  const seiten = [home.viewHome(), fitness.viewTraining(), pool.viewUebungen(), pool.viewUebungen(p.id), pool.viewUebung('ek0042'), fortschritt.viewVerlauf(), essen.viewEssen(), einstellungen.viewEinstellungen(), planView.viewPlan(p.id)];
   training.starte(p.id);
   seiten.push(training.viewEinheit());
   const html = seiten.join('\n');
@@ -200,11 +204,64 @@ test('Pause: startet nach einem Satz, lässt sich ändern und beenden', async ()
   await training.aktionen['training-abbrechen']();
 });
 
-test('Farbstil wählen', async () => {
-  await einstellungen.aktionen['stil-waehlen']({ dataset: { wert: 'oliv-gold' } });
-  assert.equal(store.getEinstellungen().stil, 'oliv-gold');
-  assert.match(einstellungen.viewEinstellungen(), /class="stil-knopf an"[^>]*data-wert="oliv-gold"/);
-  await einstellungen.aktionen['stil-waehlen']({ dataset: { wert: 'oliv' } });
+test('Design: Farbschema, eigene Farbe, Hintergrund, Schrift', async () => {
+  const farbe = await import('../js/farbe.js');
+  await einstellungen.aktionen['schema-waehlen']({ dataset: { wert: 'oliv-gold' } });
+  let d = farbe.designVon(store.getEinstellungen());
+  assert.deepEqual([d.akzent, d.linien, d.grund], ['#D8B25A', '#A4C06D', 'getoent']);
+  assert.match(einstellungen.viewEinstellungen(), /class="schema an"[^>]*data-wert="oliv-gold"/);
+  await einstellungen.aktionen['farbe-eigen']({ dataset: { feld: 'akzent' }, value: '#3fae49' });
+  await einstellungen.aktionen['farbe-waehlen']({ dataset: { feld: 'linien', wert: '' } });
+  await einstellungen.aktionen['grund-waehlen']({ dataset: { wert: 'schwarz' } });
+  await einstellungen.aktionen['schrift-waehlen']({ dataset: { wert: 'sport' } });
+  d = farbe.designVon(store.getEinstellungen());
+  assert.deepEqual([d.akzent, d.linien, d.grund, d.schrift], ['#3FAE49', '', 'schwarz', 'sport']);
+  const v = farbe.variablen(d);
+  assert.match(v['--zeichnung-filter'], /^brightness\(0\)/);
+  assert.match(v['--anzeige'], /Barlow Condensed/);
+  sauber(einstellungen.viewEinstellungen(), 'mehr mit design');
+  // Alte Farbstile von früher werden übernommen
+  assert.equal(farbe.designVon({ stil: 'gold' }).akzent, '#E0B95B');
+  await einstellungen.aktionen['schema-waehlen']({ dataset: { wert: 'oliv' } });
+  await einstellungen.aktionen['schrift-waehlen']({ dataset: { wert: 'futur' } });
+});
+
+test('Home: Gewicht eintragen, Körperangaben, Bewertung von gestern', async () => {
+  const { iso, addTage } = await import('../js/logic.js');
+  await home.formulare.gewicht({ werte: { kg: '82,4' } });
+  await home.formulare.gewicht({ werte: { kg: '82.6' } });
+  const heute = store.alle('gewicht').filter((e) => e.datum === iso());
+  assert.equal(heute.length, 1, 'ein Eintrag pro Tag');
+  assert.equal(heute[0].kg, 82.6);
+  await assert.rejects(home.formulare.gewicht({ werte: { kg: '8' } }));
+  await einstellungen.formulare.einstellungen({ werte: { ziel: 'rekomp', cm: '178', alter: '30', geschlecht: 'm', alltag: 'sitzend' } });
+  const gestern = iso(addTage(new Date(), -1));
+  await store.speichern('essen', { datum: gestern, mahlzeit: 'Linsen-Curry mit Reis', kcal: 1900, eiweiss: 140, quelle: 'hand' });
+  const html = home.viewHome();
+  sauber(html, 'home mit körperangaben');
+  // Grundumsatz 10×82,6 + 6,25×178 − 5×30 + 5 = 1793,5 ≈ 1794 → ×1,25 ≈ 2243; Bilanz 1900 − 2243 = −343 → passt perfekt
+  assert.match(html, /PASST PERFEKT/);
+  assert.match(html, /−343/);
+  assert.match(html, /DEIN ZIEL/);
+  sauber(einstellungen.viewEinstellungen('koerper'), 'mehr körper');
+  assert.match(einstellungen.viewEinstellungen('koerper'), /id="koerper" data-ziel/);
+});
+
+test('Plan: Titelbild mit eigenem Text und Motiv', async () => {
+  const p = plan.plaene()[0];
+  await planView.aktionen['bild-offen']();
+  let html = planView.viewPlan(p.id);
+  sauber(html, 'plan mit bild-editor');
+  assert.match(html, /data-action="plan-motiv"/);
+  await planView.aktionen['plan-bildtext']({ dataset: { id: p.id }, value: 'Push Day' });
+  await planView.aktionen['plan-motiv']({ dataset: { id: p.id, wert: '3' } });
+  const neu = plan.planVon(p.id);
+  assert.deepEqual([neu.bildText, neu.motiv], ['Push Day', 3]);
+  await planView.aktionen['plan-motiv-zufall']({ dataset: { id: p.id } });
+  assert.notEqual(plan.planVon(p.id).motiv, 3);
+  html = fitness.viewTraining();
+  assert.match(html, /<b>Push Day<\/b>/);
+  await planView.aktionen['bild-offen']();
 });
 
 test('Ernährung: Produkt per Nummer suchen, Menge wählen, eintragen', async () => {
@@ -214,7 +271,7 @@ test('Ernährung: Produkt per Nummer suchen, Menge wählen, eintragen', async ()
     assert.match(String(url), /7613035833289\.json/);
     return {
       ok: true,
-      json: async () => ({ status: 1, product: { product_name_de: 'Proteinriegel', brands: 'Testmarke, Andere', serving_quantity: 45, serving_size: '45 g', nutriments: { 'energy-kcal_100g': 380, proteins_100g: 30 } } }),
+      json: async () => ({ status: 1, product: { product_name_de: 'Proteinriegel', brands: 'Testmarke, Andere', serving_quantity: 45, serving_size: '45 g', image_front_small_url: 'https://images.openfoodfacts.org/riegel_200.jpg', nutriments: { 'energy-kcal_100g': 380, proteins_100g: 30 } } }),
     };
   };
   await essen.formulare['barcode-suche']({ werte: { code: '7613035833289' } });
@@ -226,6 +283,21 @@ test('Ernährung: Produkt per Nummer suchen, Menge wählen, eintragen', async ()
   assert.match(essen.viewEssen(), /380 kcal/);
   await essen.formulare['barcode-add']({ werte: { gramm: '45' } });
   const e = store.alle('essen').find((x) => x.barcode === '7613035833289');
-  assert.deepEqual([e.kcal, e.eiweiss, e.menge, e.quelle], [171, 13.5, 45, 'barcode']);
+  assert.deepEqual([e.kcal, e.eiweiss, e.menge, e.quelle, e.bild], [171, 13.5, 45, 'barcode', 'https://images.openfoodfacts.org/riegel_200.jpg']);
+  assert.match(essen.viewEssen(), /<img src="https:\/\/images\.openfoodfacts\.org\/riegel_200\.jpg"/);
   globalThis.fetch = altFetch;
+});
+
+test('Ernährung: von Hand mit Symbol, Felder bleiben beim Neuzeichnen', async () => {
+  await essen.aktionen['hand-feld']({ id: 'hand-mahlzeit', value: 'Protein Shake' });
+  await essen.aktionen['hand-feld']({ id: 'hand-kcal', value: '180' });
+  const html = essen.viewEssen();
+  assert.match(html, /value="Protein Shake"/);
+  assert.match(html, /value="180"/);
+  assert.match(html, /🥤/);
+  await essen.formulare.essen({ werte: { mahlzeit: 'Protein Shake', kcal: '180', eiweiss: '30' } });
+  const e = store.alle('essen').find((x) => x.mahlzeit === 'Protein Shake');
+  assert.deepEqual([e.kcal, e.eiweiss, e.bild], [180, 30, '']);
+  assert.doesNotMatch(essen.viewEssen(), /value="Protein Shake"/);
+  sauber(essen.viewEssen(), 'essen mit symbol');
 });
