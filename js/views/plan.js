@@ -59,7 +59,7 @@ export function viewPlan(id) {
     .map((z, i) => {
       const u = uebungVon(z.uebungId);
       const istOffen = offen === z.id;
-      const meta = `${z.saetze} × ${z.wdh} · ≈ ${zahl(kcalUebung(u, z.saetze, kg()), 0)} KCAL`;
+      const meta = `${z.saetze} × ${z.wdh}${Number(z.kg) > 0 ? ` · START ${zahl(z.kg)} KG` : ''} · ≈ ${zahl(kcalUebung(u, z.saetze, kg()), 0)} KCAL`;
       return `<li class="plan-zeile-li ${istOffen ? 'offen' : ''}">
         <div class="zeile">
           <a class="zeile-haupt" href="#/uebung/${esc(u.id)}">${daumen(u)}<span class="grow"><b>${esc(u.name)}</b><span class="label">${esc(meta)}</span></span></a>

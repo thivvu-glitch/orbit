@@ -601,6 +601,44 @@ details[open].card > summary { color: var(--ak); }
 .gewicht-kopf .einheit { font-size: 16px; color: var(--gedaempft); }
 .gewicht-kopf small { font: 11px/1.3 var(--mono); color: var(--gedaempft); letter-spacing: 0.4px; }
 
+/* ---------- Plan-Coach ---------- */
+.knopf-reihe { display: flex; gap: 10px; }
+.knopf-reihe > .btn { flex: 1; min-width: 0; padding: 0 10px; }
+button.zurueck-text { border: 0; background: none; padding: 0; }
+.coach-frage { gap: 12px; }
+.wahlen { display: flex; flex-direction: column; gap: 8px; }
+.wahl { min-height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; border: 1px solid var(--linie); border-radius: 6px; background: transparent; text-align: left; }
+.wahl b { font: 600 18px/1.2 var(--anzeige); }
+.wahl .hint { font-size: 13px; }
+.wahl.an { border-color: rgba(var(--ak-rgb), 0.7); background: var(--oliv-10); box-shadow: inset 3px 0 0 var(--ak); }
+.wahl.an b { color: var(--ak); }
+.chip.gross { min-height: 48px; min-width: 56px; justify-content: center; font-size: 13px; }
+.max-zeile { display: grid; grid-template-columns: minmax(0, 1fr) 92px 14px 64px; align-items: end; gap: 8px; }
+.max-name { padding-bottom: 14px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }
+.max-name .label { font-size: 9px; color: var(--ak); }
+.mal { padding-bottom: 16px; color: var(--gedaempft); text-align: center; }
+.kachel.schwach { border-color: rgba(229, 140, 122, 0.6); }
+.kachel.schwach b { color: var(--rot); }
+.kachel small { white-space: nowrap; }
+.tipps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--gedaempft); font-size: 14px; }
+.tipps li::marker { color: var(--ak); }
+.vorschlag-tag .plan-cover { height: 96px; }
+.vorschlag-liste { margin: 0; padding: 0; list-style: none; }
+.vorschlag-zeile { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linie-leise); }
+.vorschlag-zeile:last-child { border-bottom: 0; }
+.vorschlag-zeile .grow { display: flex; flex-direction: column; gap: 3px; }
+.vorschlag-zeile .kv { align-items: flex-start; }
+.vorschlag-zeile b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.vorschlag-zeile .hint { font-size: 12.5px; }
+.zeile-knoepfe { display: flex; flex-direction: column; gap: 6px; }
+.rolle { flex: none; padding: 3px 6px; border: 1px solid var(--linie); border-radius: 3px; font: 9px/1 var(--mono); letter-spacing: 1px; color: var(--gedaempft); }
+.rolle-haupt { border-color: rgba(var(--ak-rgb), 0.6); color: var(--ak); background: var(--oliv-10); }
+.rolle-fokus { border-color: rgba(229, 140, 122, 0.6); color: var(--rot); }
+.rolle-kondition { border-style: dashed; }
+.passend { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.passend .label { margin-top: 8px; }
+.passend .row-btn:disabled { opacity: 0.45; }
+
 /* ---------- Titelbilder der Pläne ---------- */
 .plan-karte { gap: 10px; }
 .plan-karte .hint { font-size: 13px; }

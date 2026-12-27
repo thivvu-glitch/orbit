@@ -30,7 +30,8 @@ const fortschritt = await import('../js/views/fortschritt.js');
 const essen = await import('../js/views/essen.js');
 const einstellungen = await import('../js/views/einstellungen.js');
 const home = await import('../js/views/home.js');
-const MODULE = [home, fitness, planView, training, pool, fortschritt, essen, einstellungen];
+const coach = await import('../js/views/coach.js');
+const MODULE = [home, coach, fitness, planView, training, pool, fortschritt, essen, einstellungen];
 
 await store.init();
 
@@ -300,4 +301,80 @@ test('Ernährung: von Hand mit Symbol, Felder bleiben beim Neuzeichnen', async (
   assert.deepEqual([e.kcal, e.eiweiss, e.bild], [180, 30, '']);
   assert.doesNotMatch(essen.viewEssen(), /value="Protein Shake"/);
   sauber(essen.viewEssen(), 'essen mit symbol');
+});
+
+test('Plan-Coach: Fragen beantworten, Vorschlag ändern, Pläne übernehmen', async () => {
+  const aktionen = Object.assign({}, ...MODULE.map((m) => m.aktionen));
+  const pruefe = (html, name) => {
+    sauber(html, name);
+    for (const [, a] of html.matchAll(/data-(?:action|change|input)="([^"]+)"/g)) assert.ok(aktionen[a], `${name}: Aktion fehlt: ${a}`);
+  };
+  pruefe(coach.viewCoach(), 'coach start');
+  await coach.aktionen['coach-neu']();
+  assert.equal(location.hash, '#/coach');
+  const antworten = [['ziel', 'powerlifting'], ['erfahrung', 'fortgeschritten'], ['tage', '3'], ['minuten', '60'], ['geraet', 'studio']];
+  for (const [feld, wert] of antworten) {
+    pruefe(coach.viewCoach(), `coach frage ${feld}`);
+    await coach.aktionen['coach-setzen']({ dataset: { feld, wert } });
+    if (feld !== 'tage') await coach.aktionen['coach-weiter']();
+  }
+  let html = coach.viewCoach();
+  pruefe(html, 'coach stand');
+  assert.match(html, /Wo stehst du gerade/);
+  assert.match(html, /AUS DEINEM TRAINING/, 'Kniebeuge aus dem Training vorgeschlagen');
+  await coach.aktionen['coach-max']({ dataset: { lift: 'bank', teil: 'kg' }, value: '100' });
+  await coach.aktionen['coach-max']({ dataset: { lift: 'bank', teil: 'wdh' }, value: '3' });
+  await coach.aktionen['coach-max']({ dataset: { lift: 'kreuzheben', teil: 'kg' }, value: '180' });
+  await coach.aktionen['coach-feld']({ dataset: { feld: 'zielTotal' }, value: '500' });
+  await coach.aktionen['coach-weiter']();
+  pruefe(coach.viewCoach(), 'coach fokus');
+  await coach.aktionen['coach-fokus']({ dataset: { wert: 'schultern' } });
+  await coach.aktionen['coach-erstellen']();
+  assert.equal(location.hash, '#/coach/vorschlag');
+  html = coach.viewCoach('vorschlag');
+  pruefe(html, 'coach vorschlag');
+  assert.match(html, /Powerlifting · 3 Tage/);
+  assert.match(html, /DOTS/);
+
+  // Übung tauschen, löschen, aus passenden Übungen dazunehmen
+  const zustand = JSON.parse(localStorage.getItem('orbit.coach'));
+  const tag0 = zustand.vorschlag.tage[0];
+  const j = tag0.uebungen.findIndex((u) => u.alternativen.length);
+  const vorher = tag0.uebungen[j].uebungId;
+  await coach.aktionen['coach-tauschen']({ dataset: { tag: '0', i: String(j) } });
+  assert.notEqual(JSON.parse(localStorage.getItem('orbit.coach')).vorschlag.tage[0].uebungen[j].uebungId, vorher);
+  const anzahl = tag0.uebungen.length;
+  await coach.aktionen['coach-weg']({ dataset: { tag: '0', i: String(anzahl - 1) } });
+  await coach.aktionen['coach-pool']({ dataset: { tag: '0' } });
+  pruefe(coach.viewCoach('vorschlag'), 'coach pool offen');
+  await coach.aktionen['coach-dazu']({ dataset: { tag: '0', id: 'ek0018' } });
+  const neu = JSON.parse(localStorage.getItem('orbit.coach')).vorschlag.tage[0];
+  assert.equal(neu.uebungen.length, anzahl);
+  assert.equal(neu.uebungen[neu.uebungen.length - 1].uebungId, 'ek0018');
+
+  // Übernehmen und mit dem Startgewicht trainieren
+  const vorherPlaene = plan.plaene().length;
+  await coach.aktionen['coach-uebernehmen']({ dataset: { art: 'dazu' } });
+  assert.equal(location.hash, '#/training');
+  assert.equal(plan.plaene().length, vorherPlaene + 3);
+  const bankTag = plan.plaene().find((p) => p.name === 'Bankdrücken schwer');
+  assert.equal(bankTag.bildText, 'Bench Day');
+  const bankZeile = plan.zeilenVon(bankTag.id)[0];
+  assert.equal(bankZeile.uebungId, 'ek0042');
+  // Maximum 100 × 3 → 110 kg (Epley, auf 2,5 gerundet), 82 % → 90 kg
+  assert.equal(bankZeile.kg, 90);
+  assert.match(bankZeile.notiz, /82 %/);
+  sauber(planView.viewPlan(bankTag.id), 'plan vom coach');
+  training.starte(bankTag.id);
+  const s = training.ladeSitzung();
+  assert.equal(s.zeilen[0].vorschlag, 90);
+  assert.match(s.zeilen[0].text, /Startgewicht aus deinem Plan/);
+  sauber(training.viewEinheit(), 'einheit vom coach');
+  await training.aktionen['training-abbrechen']();
+
+  // Ersetzen löscht die alten Pläne, Trainings bleiben
+  const trainings = store.alle('training').length;
+  await coach.aktionen['coach-uebernehmen']({ dataset: { art: 'ersetzen' } });
+  assert.equal(plan.plaene().length, 3);
+  assert.equal(store.alle('training').length, trainings);
 });

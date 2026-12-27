@@ -12,11 +12,13 @@ import * as fortschritt from './views/fortschritt.js';
 import * as essen from './views/essen.js';
 import * as einstellungen from './views/einstellungen.js';
 import * as home from './views/home.js';
+import * as coach from './views/coach.js';
 import { icon } from './views/fit.js';
 import { designVon, variablen, cssText, schriftUrl } from './farbe.js';
 
 const ROUTEN = {
   home: home.viewHome,
+  coach: coach.viewCoach,
   training: fitness.viewTraining,
   plan: planView.viewPlan,
   einheit: training.viewEinheit,
@@ -30,12 +32,12 @@ const ROUTEN = {
 // Navigation unten: Route, Beschriftung, Symbol und die Routen, bei denen der Tab leuchtet
 const NAV = [
   { id: 'home', label: 'HOME', icon: 'haus', routen: ['home'] },
-  { id: 'training', label: 'TRAINING', icon: 'hantel', routen: ['training', 'plan', 'einheit'] },
+  { id: 'training', label: 'TRAINING', icon: 'hantel', routen: ['training', 'plan', 'einheit', 'coach'] },
   { id: 'essen', label: 'ERNÄHRUNG', icon: 'blatt', routen: ['essen'] },
   { id: 'einstellungen', label: 'MEHR', icon: 'zahnrad', routen: ['einstellungen', 'uebungen', 'uebung', 'verlauf'] },
 ];
 
-export const MODULE = [home, fitness, planView, training, pool, fortschritt, essen, einstellungen];
+export const MODULE = [home, coach, fitness, planView, training, pool, fortschritt, essen, einstellungen];
 const AKTIONEN = Object.assign({}, ...MODULE.map((m) => m.aktionen));
 const FORMULARE = Object.assign({}, ...MODULE.map((m) => m.formulare));
 

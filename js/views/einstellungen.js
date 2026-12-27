@@ -89,7 +89,8 @@ export function viewEinstellungen(ziel = '') {
   return `${kopf('MEHR', 'Mehr', modus, FARBE)}
     ${koerperKarte(e, ziel)}
     <section class="card links-karte">
-      <span class="label">Übungen und Verlauf</span>
+      <span class="label">Training</span>
+      <a class="row row-btn" href="#/coach">${icon('kurve')}<span class="grow"><b>Plan-Coach</b><span class="hint">Standortbestimmung und Plan nach deinem Ziel</span></span>${icon('rechts')}</a>
       <a class="row row-btn" href="#/uebungen">${icon('raster')}<span class="grow"><b>Übungspool</b><span class="hint">${esc(anzahl)} Übungen mit Zeichnungen, eigene Übungen</span></span>${icon('rechts')}</a>
       <a class="row row-btn" href="#/verlauf">${icon('kurve')}<span class="grow"><b>Verlauf</b><span class="hint">Gewichte aller Übungen</span></span>${icon('rechts')}</a>
     </section>

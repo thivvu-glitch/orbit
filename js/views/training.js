@@ -42,12 +42,16 @@ export function neueSitzung(planId) {
       const u = uebungVon(z.uebungId);
       const ziel = Number(z.wdh) || 10;
       const v = gewichtVorschlag(u, training, ziel);
+      // Noch kein Training mit dieser Übung: Startgewicht aus dem Plan (z. B. vom Coach)
+      const start = v.gewicht == null && Number(z.kg) > 0 ? Number(z.kg) : null;
+      const gewicht = start ?? v.gewicht;
       return {
         uebungId: z.uebungId,
         zielWdh: ziel,
-        vorschlag: v.gewicht,
-        text: v.text,
-        saetze: Array.from({ length: Number(z.saetze) || 3 }, () => ({ kg: v.gewicht ?? '', wdh: ziel, done: false })),
+        vorschlag: gewicht,
+        text: start ? `Startgewicht aus deinem Plan${z.notiz ? ` (${z.notiz})` : ''}. Geht es zu leicht oder zu schwer, pass es einfach an.` : v.text,
+        notiz: z.notiz || '',
+        saetze: Array.from({ length: Number(z.saetze) || 3 }, () => ({ kg: gewicht ?? '', wdh: ziel, done: false })),
       };
     }),
   };
@@ -123,7 +127,7 @@ export function viewEinheit() {
       <div class="segmente" aria-hidden="true">${segmente}</div>
       <span class="sub">ÜBUNG ${idx + 1} VON ${s.zeilen.length} · ≈ ${esc(zahl(kcalBisher(s), 0))} KCAL BISHER</span>
       <h1>${esc(u.name)}</h1>
-      <span class="sub">${esc([u.gruppe, u.geraet].filter(Boolean).join(' · ').toUpperCase())} · ZIEL ${z.saetze.length} × ${esc(z.zielWdh)}</span>
+      <span class="sub">${esc([u.gruppe, u.geraet].filter(Boolean).join(' · ').toUpperCase())} · ZIEL ${z.saetze.length} × ${esc(z.zielWdh)}${z.notiz ? ` · ${esc(z.notiz.toUpperCase())}` : ''}</span>
     </header>
     <a href="#/uebung/${esc(u.id)}" class="zeichnung-link" aria-label="Anleitung für ${esc(u.name)}">${zeichnung(u)}</a>
     ${vorschlag}

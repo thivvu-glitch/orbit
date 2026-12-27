@@ -13,12 +13,13 @@ Unten gibt es vier Bereiche: **Home** (Übersicht mit Kurven und Bewertung deine
 - `js/farbe.js`: Farben und Schriften aus deiner Auswahl, Umfärben der Zeichnungen
 - `js/titelbild.js`: Titelbilder der Pläne aus Text und Motiv
 - `js/symbole.js`: Symbol für eine Mahlzeit aus ihrem Namen
+- `js/coach.js`: Plan-Coach (Standortbestimmung, Pläne nach Ziel, Startgewichte)
 - `js/store.js`: Datenschicht (lokal oder Google Sheets über Apps Script)
 - `js/plan.js`: Trainingspläne anlegen, ändern, löschen; räumt beim Start Daten aus früheren Versionen auf
 - `js/uebungsdb.js`: Übungen aus `data/uebungen.json` und deine eigenen
 - `js/scanner.js`: Strichcode mit der Kamera lesen (Bibliothek html5-qrcode in `assets/vendor/`, Apache-2.0)
 - `sw.js`: Service Worker, damit die App auch ohne Netz startet
-- `js/views/`: `home.js` (Home), `fitness.js` (Training: Pläne), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
+- `js/views/`: `home.js` (Home), `coach.js` (Plan-Coach), `fitness.js` (Training: Pläne), `plan.js` (Plan bearbeiten), `training.js` (Training läuft), `pool.js` (Übungspool und Übung), `fortschritt.js` (Verlauf), `essen.js` (Ernährung), `einstellungen.js` (Mehr), gemeinsame Teile in `fit.js`
 - `data/uebungen.json`, `assets/uebungen/`: 269 gezeichnete Übungen (siehe unten)
 - `tools/uebungen_bauen.py`: baut die Übungsliste und die Zeichnungen aus den Everkinetic-Daten neu
 - `apps-script/Code.gs`: Backend, wird in die Google Tabelle eingefügt
@@ -73,6 +74,8 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 ## Training
 
 - **Training (Pläne):** jeder Plan als Karte mit Titelbild. Der Plan, den du am längsten nicht trainiert hast, steht als «Als Nächstes» oben. Ohne Plan gibt es einen Knopf für einen Plan mit den drei Grundübungen.
+- **Plan-Coach:** «Plan-Coach» unter den Plänen (oder unter Mehr) macht mit dir eine Standortbestimmung in 6 Fragen: Ziel (Powerlifting, Kraft, Muskelaufbau, Fett verlieren, Ausdauer und Fitness), Erfahrung, Tage pro Woche und Minuten pro Training, Geräte (Studio, zuhause mit Kurzhanteln, nur Körpergewicht), Bestwerte in Kniebeuge, Bankdrücken und Kreuzheben (bei Powerlifting auch Ziel-Total und Wettkampf) und Schwachstellen. Daraus baut Orbit deine Pläne mit Haupt- und Hilfsübungen, Sätzen, Wiederholungen und Startgewichten. Im Vorschlag kannst du jede Übung tauschen oder löschen und passende Übungen dazunehmen. Dann übernimmst du die Pläne, zusätzlich zu deinen oder anstelle davon (deine gespeicherten Trainings bleiben).
+- **So rechnet der Coach:** Maximum aus deinem besten Satz nach Epley (Gewicht × (1 + Wiederholungen / 30)). Startgewicht = Prozent vom Maximum, auf 2,5 kg gerundet. Der schwächste Lift ergibt sich aus dem Anteil am Total (Faustregel: Kniebeuge etwa 35 %, Bankdrücken 25 %, Kreuzheben 40 %). DOTS-Punkte mit den Koeffizienten der IPF. Pro Training plant Orbit nur so viele Sätze, wie in die Zeit passen (etwa 3 Minuten pro Satz). Alles regelbasiert, ohne KI-Dienst, gratis und ohne Netz.
 - **Titelbild:** im Plan auf «Bild ändern» tippen. Du schreibst einen Text (zum Beispiel «Push Day») und wählst eines von sechs Motiven (Orbit, Gelände, Raster, Puls, Splitter, Hantel) oder «Zufall». Orbit zeichnet das Bild selbst, gratis und ohne Netz, in deiner Design-Farbe.
 - **Plan bearbeiten:** auf einen Plan tippen. Name ändern, Übungen aufklappen und Sätze, Wiederholungen und Reihenfolge einstellen oder die Übung entfernen. «Übung aus dem Pool» öffnet den Pool im Hinzufügen-Modus. Alles wird sofort gespeichert.
 - **Training läuft:** eine Übung nach der anderen mit Zeichnung (Start und Ende), Gewichtsvorschlag, Sätzen zum Abhaken und den Kalorien bisher. Nach jedem abgehakten Satz läuft die **Pause** rückwärts (Grundübungen 2:30, alle anderen 1:30), mit −30 und +30 Sekunden und einem Knopf zum Beenden. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst. Beim Beenden gehen alle abgehakten Sätze ins Sheet.

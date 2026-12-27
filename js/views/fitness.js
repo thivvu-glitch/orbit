@@ -71,8 +71,9 @@ export function viewTraining() {
         .join('')
     : `<div class="card ecken akzent">
         <span class="label">LOS GEHT'S</span>
-        <p>Noch kein Plan. Bau dir einen eigenen Plan aus dem Übungspool, oder starte mit den drei Grundübungen.</p>
-        <button class="btn" type="button" data-action="plan-starter">PLAN MIT GRUNDÜBUNGEN ${icon('plus', 18)}</button>
+        <p>Noch kein Plan. Lass dir vom Coach einen Plan bauen, stell selbst einen aus dem Übungspool zusammen oder starte mit den drei Grundübungen.</p>
+        <a class="btn" href="#/coach">PLAN VOM COACH ${icon('pfeil', 18)}</a>
+        <button class="btn ghost" type="button" data-action="plan-starter">PLAN MIT GRUNDÜBUNGEN</button>
       </div>`;
 
   return `<header class="head">
@@ -85,7 +86,10 @@ export function viewTraining() {
     <section class="abschnitt">
       <span class="label">MEINE PLÄNE</span>
       ${plaeneHtml}
-      <button class="btn gestrichelt" type="button" data-action="plan-neu">${icon('plus', 18)} NEUER PLAN</button>
+      <div class="knopf-reihe">
+        <button class="btn gestrichelt" type="button" data-action="plan-neu">${icon('plus', 18)} NEUER PLAN</button>
+        <a class="btn gestrichelt" href="#/coach">${icon('kurve', 18)} PLAN-COACH</a>
+      </div>
     </section>`;
 }
 

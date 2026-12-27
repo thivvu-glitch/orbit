@@ -1,5 +1,5 @@
 // Trainingspläne: Daten anlegen, ändern, löschen. Die Ansicht dazu ist views/plan.js.
-// plaene: { id, name, pos, bildText, motiv }   plan: { id, planId, pos, uebungId, saetze, wdh }
+// plaene: { id, name, pos, bildText, motiv }   plan: { id, planId, pos, uebungId, saetze, wdh, kg, notiz }
 import * as store from './store.js';
 import { ALTE_IDS } from './uebungsdb.js';
 
@@ -23,14 +23,24 @@ export function nummer(planId) {
   return String(i + 1).padStart(2, '0');
 }
 
-export async function neuerPlan(name = '', uebungen = []) {
+// uebungen: [{ id, saetze, wdh, kg?, notiz? }]; extra: { bildText, motiv } fürs Titelbild
+export async function neuerPlan(name = '', uebungen = [], extra = {}) {
   const liste = plaene();
   const pos = liste.reduce((m, p) => Math.max(m, Number(p.pos) || 0), 0) + 1;
-  const plan = await store.speichern('plaene', { id: store.neueId(), name: name || `Plan ${liste.length + 1}`, pos });
+  const plan = await store.speichern('plaene', { id: store.neueId(), name: name || `Plan ${liste.length + 1}`, pos, ...extra });
   if (uebungen.length) {
     await store.speichernViele(
       'plan',
-      uebungen.map((u, i) => ({ id: store.neueId(), planId: plan.id, pos: i + 1, uebungId: u.id, saetze: u.saetze || 3, wdh: u.wdh || 10 }))
+      uebungen.map((u, i) => ({
+        id: store.neueId(),
+        planId: plan.id,
+        pos: i + 1,
+        uebungId: u.id,
+        saetze: u.saetze || 3,
+        wdh: u.wdh || 10,
+        ...(Number(u.kg) > 0 ? { kg: Number(u.kg) } : {}),
+        ...(u.notiz ? { notiz: u.notiz } : {}),
+      }))
     );
   }
   return plan;
