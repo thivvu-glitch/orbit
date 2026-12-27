@@ -6,6 +6,7 @@ import { esc, toast } from '../ui.js';
 import { uebungVon } from '../uebungsdb.js';
 import * as plan from '../plan.js';
 import { kg, icon, zeichnung, daumen } from './fit.js';
+import { aufwaermen, scheiben, SCHEIBEN_FARBE } from '../hantel.js';
 
 const KEY = 'orbit.einheit';
 
@@ -78,6 +79,30 @@ export function kcalBisher(s) {
   return s.zeilen.reduce((sum, z) => sum + kcalUebung(uebungVon(z.uebungId), fertigeSaetze(z), kg()), 0);
 }
 
+// Scheiben pro Seite als farbige Chips
+export function scheibenHtml(kgGesamt) {
+  const { proSeite, rest } = scheiben(kgGesamt);
+  if (!proSeite.length) return '<span class="hint">nur die Stange</span>';
+  return `<span class="scheiben">${proSeite.map((x) => `<i class="scheibe s-${SCHEIBEN_FARBE[x]}">${esc(zahl(x, 2))}</i>`).join('')}${rest ? `<span class="hint">+${esc(zahl(rest, 2))}</span>` : ''}</span>`;
+}
+
+// Aufwärmen und Scheiben für Langhantel-Übungen
+function aufwaermKarte(u, z, cur) {
+  if (u.geraet !== 'Langhantel') return '';
+  const satz = z.saetze[cur >= 0 ? cur : 0] || {};
+  const arbeit = Number(satz.kg) || Number(z.vorschlag) || 0;
+  if (arbeit < 20) return '';
+  const auf = u.art === 'Grundübung' ? aufwaermen(arbeit, z.zielWdh) : [];
+  const zeilen = auf
+    .map((a) => `<div class="aufwaerm-zeile"><b>${a.kg === 20 ? 'Stange' : `${esc(zahl(a.kg))} kg`}</b><span class="mono">× ${esc(a.wdh)}</span>${scheibenHtml(a.kg)}</div>`)
+    .join('');
+  return `<details class="card aufwaermen" ${z.saetze.some((x) => x.done) ? '' : 'open'}>
+      <summary><span class="label akzent">${auf.length ? 'AUFWÄRMEN UND SCHEIBEN' : 'SCHEIBEN'}</span><span class="hint">${esc(zahl(arbeit))} kg: ${scheibenHtml(arbeit)}</span></summary>
+      ${zeilen ? `<div class="aufwaerm-liste">${zeilen}<div class="aufwaerm-zeile arbeit"><b>${esc(zahl(arbeit))} kg</b><span class="mono">× ${esc(z.zielWdh)}</span>${scheibenHtml(arbeit)}</div></div>` : ''}
+      <p class="fuss">Pro Seite, Stange 20 kg. Farben wie bei Wettkampfscheiben.</p>
+    </details>`;
+}
+
 export function viewEinheit() {
   const s = ladeSitzung();
   if (!s) {
@@ -131,6 +156,7 @@ export function viewEinheit() {
     </header>
     <a href="#/uebung/${esc(u.id)}" class="zeichnung-link" aria-label="Anleitung für ${esc(u.name)}">${zeichnung(u)}</a>
     ${vorschlag}
+    ${aufwaermKarte(u, z, cur)}
     ${s.pause && s.pause.bis
       ? `<div class="card pause ${Number(s.pause.bis) <= Date.now() ? 'vorbei' : ''}" role="timer" aria-label="Pause">
           <span class="grow"><span class="label akzent">PAUSE</span><b class="pause-zeit" data-uhr="pause" data-bis="${esc(s.pause.bis)}">0:00</b></span>

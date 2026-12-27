@@ -410,3 +410,74 @@ test('Ernährung: Milch in ml mit Glas, Produkt bleibt gemerkt mit der letzten M
   assert.equal(essen.packung({ quantity: '2,5 dl' }), 250);
   globalThis.fetch = altFetch;
 });
+
+test('Training: Aufwärmen und Scheiben bei Langhantel-Grundübungen', async () => {
+  const h = await import('../js/hantel.js');
+  assert.deepEqual(h.scheiben(142.5).proSeite, [25, 25, 10, 1.25]);
+  assert.deepEqual(h.aufwaermen(120, 4).map((x) => x.kg), [20, 47.5, 72.5, 90, 102.5]);
+  assert.deepEqual(h.aufwaermen(30), []);
+  const p = plan.plaene().find((x) => plan.zeilenVon(x.id).some((z) => z.uebungId === 'ek0042'));
+  training.starte(p.id);
+  const s = training.ladeSitzung();
+  s.idx = s.zeilen.findIndex((z) => z.uebungId === 'ek0042');
+  s.zeilen[s.idx].saetze.forEach((x) => { x.kg = 100; });
+  localStorage.setItem('orbit.einheit', JSON.stringify(s));
+  const html = training.viewEinheit();
+  sauber(html, 'einheit mit aufwärmen');
+  assert.match(html, /AUFWÄRMEN UND SCHEIBEN/);
+  assert.match(html, /s-blau/);
+  await training.aktionen['training-abbrechen']();
+});
+
+test('Ernährung: Vorlage aus heute speichern und mit einem Tipp eintragen', async () => {
+  const { iso } = await import('../js/logic.js');
+  await store.speichern('essen', { datum: iso(), mahlzeit: 'Birchermüesli', kcal: 450, eiweiss: 20, quelle: 'hand' });
+  const shake = await store.speichern('essen', { datum: iso(), mahlzeit: 'Proteinshake', kcal: 180, eiweiss: 30, quelle: 'hand', bild: 'data:image/jpeg;base64,xyz' });
+  await essen.aktionen['vorlage-offen']();
+  let html = essen.viewEssen();
+  sauber(html, 'essen vorlage form');
+  assert.match(html, /NEUE VORLAGE AUS HEUTE/);
+  const heuteIds = store.alle('essen').filter((e) => e.datum === iso()).map((e) => e.id);
+  for (const id of heuteIds.filter((x) => x !== shake.id && !store.alle('essen').find((e) => e.id === x && e.mahlzeit === 'Birchermüesli'))) {
+    await essen.aktionen['vorlage-wahl']({ checked: false, dataset: { id } });
+  }
+  await essen.aktionen['vorlage-name']({ value: 'Frühstück wie immer' });
+  await essen.aktionen['vorlage-speichern']();
+  const [v] = store.alle('vorlagen');
+  assert.equal(v.name, 'Frühstück wie immer');
+  const teile = essen.teileVon(v);
+  assert.deepEqual(teile.map((t) => t.mahlzeit).sort(), ['Birchermüesli', 'Proteinshake']);
+  assert.ok(teile.every((t) => !String(t.bild).startsWith('data:')), 'Fotos nicht in der Vorlage');
+  html = essen.viewEssen();
+  assert.match(html, /Frühstück wie immer/);
+  const vorher = store.alle('essen').length;
+  await essen.aktionen['vorlage-eintragen']({ dataset: { id: v.id } });
+  assert.equal(store.alle('essen').length, vorher + 2);
+  await essen.aktionen['vorlage-weg']({ dataset: { id: v.id } });
+  assert.equal(store.alle('vorlagen').length, 0);
+});
+
+test('Home: Verbrauch von der Uhr, Wettkampf-Countdown, Wochenrückblick am Montag', async () => {
+  const { iso, addTage, montag } = await import('../js/logic.js');
+  const gestern = iso(addTage(new Date(), -1));
+  await store.speichern('aktivitaet', { id: `a-${gestern}`, datum: gestern, aktiv: 700, ruhe: 1800, schritte: 9500, quelle: 'health' });
+  await store.speichern('essen', { datum: gestern, mahlzeit: 'Znacht', kcal: 2100, eiweiss: 150, quelle: 'hand' });
+  let html = home.viewHome();
+  sauber(html, 'home mit uhr');
+  assert.match(html, /VERBRAUCH 2&#39;500 \(UHR\)/);
+  assert.match(html, /9&#39;500 SCHRITTE/);
+  store.setEinstellungen({ ...store.getEinstellungen(), wettkampf: iso(addTage(new Date(), 40)), zielTotal: 600, klasse: 83 });
+  html = home.viewHome();
+  sauber(html, 'home mit wettkampf');
+  assert.match(html, /WETTKAMPF/);
+  assert.match(html, /Kraftphase/);
+  assert.match(html, /Gewichtsklasse bis 83 kg/);
+  const naechsterMontag = addTage(montag(new Date()), 7);
+  html = home.viewHome('', naechsterMontag);
+  sauber(html, 'home rückblick');
+  assert.match(html, /LETZTE WOCHE/);
+  assert.match(html, /TONNEN/);
+  sauber(einstellungen.viewEinstellungen('health'), 'mehr health');
+  assert.match(einstellungen.viewEinstellungen('health'), /Zuletzt .*700/);
+  store.setEinstellungen({ ...store.getEinstellungen(), wettkampf: '', zielTotal: 0, klasse: 0 });
+});

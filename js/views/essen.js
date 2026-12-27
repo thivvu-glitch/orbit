@@ -14,6 +14,56 @@ const CACHE_KEY = 'orbit.produkte';
 const GETRAENKE = ['en:beverages', 'en:milks', 'en:dairy-drinks', 'en:plant-based-milk-alternatives', 'en:waters', 'en:juices', 'en:sodas'];
 const bc = { status: '', code: '', produkt: null, fehler: '', gramm: 100 };
 const hand = { mahlzeit: '', kcal: '', eiweiss: '', foto: '', laedt: false };
+const vorlageForm = { offen: false, name: '', ohne: new Set() };
+
+// Vorlagen: mehrere Mahlzeiten auf einmal, z. B. «Frühstück wie immer». teile kommt aus Sheets als Text.
+export function teileVon(v) {
+  if (Array.isArray(v.teile)) return v.teile;
+  try {
+    const t = JSON.parse(v.teile || '[]');
+    return Array.isArray(t) ? t : [];
+  } catch {
+    return [];
+  }
+}
+
+function vorlagenBereich() {
+  const liste = store.alle('vorlagen');
+  if (!liste.length) return '';
+  return `<section class="card">
+      <span class="label">Vorlagen · mit einem Tipp eintragen</span>
+      ${liste
+        .map((v) => {
+          const teile = teileVon(v);
+          const kcal = teile.reduce((x, t) => x + (Number(t.kcal) || 0), 0);
+          const eiweiss = teile.reduce((x, t) => x + (Number(t.eiweiss) || 0), 0);
+          return `<div class="row vorlage-zeile">
+            <button class="row-btn grow" type="button" data-action="vorlage-eintragen" data-id="${esc(v.id)}">
+              <span class="vorlage-symbole" aria-hidden="true">${teile.slice(0, 3).map((t) => symbolFuer(t.mahlzeit)).join('')}</span>
+              <span class="grow"><b>${esc(v.name)}</b><span class="label">${zahl(kcal, 0)} KCAL · ${zahl(eiweiss, 0)} G PROTEIN</span></span>
+              <span class="tag-mini">＋</span>
+            </button>
+            <button class="icon" type="button" data-action="vorlage-weg" data-id="${esc(v.id)}" aria-label="Vorlage ${esc(v.name)} löschen">×</button>
+          </div>`;
+        })
+        .join('')}
+    </section>`;
+}
+
+function vorlageFormHtml(heuteListe) {
+  if (!vorlageForm.offen) {
+    return heuteListe.length ? '<button class="link akzent" type="button" data-action="vorlage-offen">ALS VORLAGE SPEICHERN</button>' : '';
+  }
+  return `<div class="vorlage-form stack">
+      <span class="label">NEUE VORLAGE AUS HEUTE</span>
+      ${heuteListe.map((e) => `<label class="haken-zeile"><input type="checkbox" data-change="vorlage-wahl" data-id="${esc(e.id)}" ${vorlageForm.ohne.has(e.id) ? '' : 'checked'}><span>${esc(e.mahlzeit)}</span><span class="mono">${zahl(e.kcal, 0)} kcal</span></label>`).join('')}
+      <label class="field">Name<input id="vorlage-name" value="${esc(vorlageForm.name)}" placeholder="z. B. Frühstück wie immer" data-input="vorlage-name"></label>
+      <div class="knopf-reihe">
+        <button class="btn ghost" type="button" data-action="vorlage-offen">ABBRECHEN</button>
+        <button class="btn" type="button" data-action="vorlage-speichern">SPEICHERN</button>
+      </div>
+    </div>`;
+}
 
 // Bild einer Mahlzeit: Foto oder Produktbild, sonst ein passendes Symbol
 export function essBild(e, gross = false) {
@@ -259,6 +309,7 @@ export function viewEssen() {
       <div class="kv"><span>Protein <b class="akzent">${zahl(t.protein, 0)} g</b> / ${zahl(pz, 0)} g</span><span class="hint">${t.training ? `Training +${zahl(t.training, 0)} kcal` : ''}</span></div>
       ${ziel ? '' : '<a class="link" href="#/einstellungen/koerper">GRÖSSE UND ALTER EINTRAGEN ›</a>'}
     </section>
+    ${vorlagenBereich()}
     ${barcodeBereich()}
     ${handForm()}
     <section class="card">
@@ -273,6 +324,7 @@ export function viewEssen() {
             </div>`)
             .join('')
         : leer('Heute noch nichts eingetragen.')}
+      ${vorlageFormHtml(heuteListe)}
     </section>
     ${zuletzt.length
       ? `<section class="card"><span class="label">Zuletzt gegessen · mit einem Tipp nochmal</span>${zuletzt
@@ -282,6 +334,61 @@ export function viewEssen() {
 }
 
 export const aktionen = {
+  async 'vorlage-offen'() {
+    vorlageForm.offen = !vorlageForm.offen;
+    vorlageForm.ohne = new Set();
+    vorlageForm.name = '';
+    store.aktualisieren();
+  },
+
+  async 'vorlage-wahl'(el) {
+    if (el.checked) vorlageForm.ohne.delete(el.dataset.id);
+    else vorlageForm.ohne.add(el.dataset.id);
+  },
+
+  async 'vorlage-name'(el) {
+    vorlageForm.name = el.value;
+  },
+
+  async 'vorlage-speichern'() {
+    const heute = iso();
+    const teile = store
+      .alle('essen')
+      .filter((e) => e.datum === heute && !vorlageForm.ohne.has(e.id))
+      .map((e) => ({
+        mahlzeit: e.mahlzeit,
+        kcal: Number(e.kcal) || 0,
+        eiweiss: Number(e.eiweiss) || 0,
+        menge: e.menge || '',
+        einheit: e.einheit || '',
+        barcode: e.barcode || '',
+        quelle: e.quelle || 'hand',
+        // Fotos bleiben weg, damit die Vorlage klein bleibt; Produktbilder (Adresse) bleiben
+        bild: /^https:\/\//.test(String(e.bild || '')) ? e.bild : '',
+      }));
+    if (!teile.length) throw new Error('Wähle mindestens eine Mahlzeit');
+    const name = vorlageForm.name.trim() || teile.map((t) => t.mahlzeit).slice(0, 2).join(' + ');
+    await store.speichern('vorlagen', { name, teile: JSON.stringify(teile) });
+    vorlageForm.offen = false;
+    vorlageForm.name = '';
+    store.aktualisieren();
+    toast(`Vorlage «${name}» gespeichert`);
+  },
+
+  async 'vorlage-eintragen'(el) {
+    const v = store.alle('vorlagen').find((x) => x.id === el.dataset.id);
+    if (!v) return;
+    const heute = iso();
+    await store.speichernViele('essen', teileVon(v).map((t) => ({ ...t, datum: heute })));
+    toast(`${v.name} eingetragen`);
+  },
+
+  async 'vorlage-weg'(el) {
+    const v = store.alle('vorlagen').find((x) => x.id === el.dataset.id);
+    if (!v || !confirm(`Vorlage «${v.name}» löschen?`)) return;
+    await store.entfernen('vorlagen', v.id);
+  },
+
   async 'hand-feld'(el) {
     const feld = el.id.replace('hand-', '');
     hand[feld] = el.value;

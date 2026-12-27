@@ -70,6 +70,8 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 - **Letzte 7 Tage:** Balken pro Tag um die Null-Linie, das Feld dahinter ist dein Zielbereich. Darunter der Schnitt und was er pro Woche ausmacht, und was die Waage in der gleichen Zeit sagt.
 - **Körpergewicht:** jeden Tag (am besten morgens) eintragen. Die Kurve zeigt den 7-Tage-Schnitt, damit Tagesschwankungen nicht stören.
 - **Kraft:** das aktuellste Gewicht für Bankdrücken, Kniebeuge und Kreuzheben mit kleiner Kurve, und diese Woche (Trainings, Sätze, kcal).
+- **Wettkampf:** mit einem Datum unter **Mehr → Wettkampf** (oder aus dem Plan-Coach) zeigt Home einen Countdown, dein geschätztes Maximum pro Lift aus den letzten 6 Wochen, das Total im Vergleich zum Ziel-Total, die DOTS-Punkte, die Phase (Aufbau ab 9 Wochen, Kraft 4 bis 8 Wochen, Peaking 1 bis 3 Wochen, Wettkampfwoche) und dein Gewicht im Vergleich zur Gewichtsklasse.
+- **Rückblick:** am Montag und Dienstag steht oben die letzte Woche: Trainings, Sätze, bewegte Tonnen, neue Bestwerte, Kalorien-Schnitt, Protein und wie sich das Gewicht verändert hat.
 
 ## Training
 
@@ -78,6 +80,7 @@ Dann `http://localhost:8000` öffnen. Ohne npm geht auch `python3 -m http.server
 - **So rechnet der Coach:** Maximum aus deinem besten Satz nach Epley (Gewicht × (1 + Wiederholungen / 30)). Startgewicht = Prozent vom Maximum, auf 2,5 kg gerundet. Der schwächste Lift ergibt sich aus dem Anteil am Total (Faustregel: Kniebeuge etwa 35 %, Bankdrücken 25 %, Kreuzheben 40 %). DOTS-Punkte mit den Koeffizienten der IPF. Pro Training plant Orbit nur so viele Sätze, wie in die Zeit passen (etwa 3 Minuten pro Satz). Alles regelbasiert, ohne KI-Dienst, gratis und ohne Netz.
 - **Titelbild:** im Plan auf «Bild ändern» tippen. Du schreibst einen Text (zum Beispiel «Push Day») und wählst eines von sechs Motiven (Orbit, Gelände, Raster, Puls, Splitter, Hantel) oder «Zufall». Orbit zeichnet das Bild selbst, gratis und ohne Netz, in deiner Design-Farbe.
 - **Plan bearbeiten:** auf einen Plan tippen. Name ändern, Übungen aufklappen und Sätze, Wiederholungen und Reihenfolge einstellen oder die Übung entfernen. «Übung aus dem Pool» öffnet den Pool im Hinzufügen-Modus. Alles wird sofort gespeichert.
+- **Aufwärmen und Scheiben:** bei Langhantel-Übungen klappst du «Aufwärmen und Scheiben» auf. Für Grundübungen steht dort eine Aufwärm-Treppe (leere Stange, dann 40, 60, 75 und 85 % vom Arbeitsgewicht), für jedes Gewicht mit den Scheiben pro Seite (Stange 20 kg, Scheiben 25 bis 1,25 kg, in den Farben der Wettkampfscheiben).
 - **Training läuft:** eine Übung nach der anderen mit Zeichnung (Start und Ende), Gewichtsvorschlag, Sätzen zum Abhaken und den Kalorien bisher. Nach jedem abgehakten Satz läuft die **Pause** rückwärts (Grundübungen 2:30, alle anderen 1:30), mit −30 und +30 Sekunden und einem Knopf zum Beenden. Ein angefangenes Training bleibt gespeichert, auch wenn du die App schliesst. Beim Beenden gehen alle abgehakten Sätze ins Sheet.
 - **Verlauf:** über die Kraft-Kacheln auf der Home-Seite oder unter Mehr. Kurve des schwersten Gewichts pro Training, Bestwert und die letzten Trainings, für jede Übung, die du trainiert hast.
 
@@ -106,6 +109,18 @@ Den Pool findest du unter **Mehr → Übungspool**, und im Plan über «Übung a
 - **Bilanz für heute:** Kalorien und Protein, das Ziel richtet sich nach deinem Verbrauch und wächst mit den Kalorien aus dem Training.
 - **Strichcode scannen:** «Strichcode scannen» öffnet die Kamera und liest den Strichcode (EAN) auf der Packung. Die App holt Kalorien und Protein bei [Open Food Facts](https://world.openfoodfacts.org), dort sind auch viele Produkte aus der Migros und dem Coop erfasst. Danach siehst du das Produktbild, wählst die Menge und trägst ein. Bei Getränken (zum Beispiel Milch) rechnet Orbit in ml: 1 Glas = 200 ml, 300 ml, 500 ml oder die ganze Packung, und daraus Kalorien und Protein. Gescannte Produkte merkt sich Orbit mit deiner letzten Menge: Beim nächsten Mal sind sie sofort da, auch ohne Netz. Ohne Kamera kannst du die Nummer unter dem Strichcode eintippen. Auf dem iPhone fragt Safari beim ersten Mal nach der Kamera.
 - **Von Hand:** für Selbstgekochtes, mit kcal und Protein. Mit **Foto** machst du ein Bild mit der Kamera oder nimmst eines aus der Galerie. Orbit verkleinert es auf ein kleines Quadrat, damit es ins Sheet passt. Ohne Foto zeigt Orbit ein passendes Symbol (🍛 bei Curry, 🥤 bei einem Shake …). Was du schon einmal gegessen hast, trägst du mit einem Tipp nochmal ein.
+- **Vorlagen:** unter «Heute erfasst» auf «Als Vorlage speichern» tippen, die Einträge wählen und einen Namen geben (zum Beispiel «Frühstück wie immer»). Danach trägt ein Tipp auf die Vorlage alles auf einmal ein. Fotos kommen nicht in die Vorlage, damit das Sheet klein bleibt.
+
+## Apple Health, Apple Watch und Garmin
+
+Eine Web-App kann Health-Daten nicht selbst lesen. Darum schickt ein **Kurzbefehl** auf dem iPhone die Werte jeden Abend ins Sheet. Dann rechnet die Home-Seite für vergangene Tage mit deinem gemessenen Verbrauch (aktive Energie + Ruheenergie) statt mit der Schätzung, zeigt die Schritte und übernimmt dein Gewicht von der Waage.
+
+1. **Garmin:** in Garmin Connect die Verbindung zur Health-App einschalten (aktive Energie, Ruheenergie, Schritte, Gewicht). Mit einer Apple Watch ist alles schon in Health.
+2. **Skript:** neue Version von `apps-script/Code.gs` einfügen, speichern und unter **Bereitstellen → Bereitstellungen verwalten → Bearbeiten → Neue Version** bereitstellen. Die URL bleibt gleich.
+3. **Kurzbefehl «Orbit Health»:** «Health-Messungen suchen» für aktive Energie, Ruheenergie und Schritte (Startdatum heute), je mit «Statistiken berechnen → Summe». Dazu «Health-Messungen suchen» für Gewicht (neueste zuerst, Begrenzen auf 1). Dann «Inhalte von URL abrufen»: Web-App-URL, Methode POST, Anfragetext JSON mit `token`, `action` = `health`, `aktiv`, `ruhe`, `schritte`, `kg`. Optional `datum` (JJJJ-MM-TT), sonst nimmt das Skript heute.
+4. **Automation:** täglich um 23:30 «Sofort ausführen».
+
+Das Skript speichert pro Tag eine Zeile im Blatt `aktivitaet` und ersetzt den Gewichtseintrag des Tages. Den Stand siehst du unter **Mehr → Apple Health**. Den Token nie weitergeben: wer ihn hat, kann ins Sheet schreiben.
 
 ## Design
 
@@ -118,6 +133,10 @@ Unter **Mehr → Design** stellst du alles selbst ein:
 - **Schrift:** Futuristisch (Chakra Petch), Sportlich (Barlow Condensed), Modern (Space Grotesk), Rund (Nunito) oder die Systemschrift des iPhones. Die Schriften kommen gratis von Google Fonts.
 
 Das Design bleibt auf dem Gerät gespeichert.
+
+## App-Icon
+
+Das Icon (Orbit-Ringe mit Hantel, ohne Text) liegt in `assets/`: `apple-touch-icon.png` (iPhone), `icon-192.png` und `icon-512.png` (Manifest), `favicon.png` und die Vorlage `icon.svg`. Das iPhone merkt sich das Icon beim Hinzufügen zum Home-Bildschirm: für das neue Icon die App vom Home-Bildschirm entfernen und in Safari neu hinzufügen. Vorher sicherstellen, dass alles ins Sheet übertragen ist (keine wartenden Einträge). Die Daten kommen danach aus dem Sheet zurück, aber URL, Token, Körperdaten und Design sind nur auf dem Gerät gespeichert und müssen neu eingetragen werden.
 
 ## Ohne Netz
 

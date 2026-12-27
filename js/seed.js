@@ -6,5 +6,5 @@ export const GERAETE = ['Langhantel', 'Kurzhantel', 'Kabelzug', 'Maschine', 'Mul
 export const ARTEN = ['Grundübung', 'Isolation', 'Ausdauer'];
 
 export function seedState() {
-  return { uebungen: [], plaene: [], plan: [], training: [], einheiten: [], essen: [], gewicht: [] };
+  return { uebungen: [], plaene: [], plan: [], training: [], einheiten: [], essen: [], gewicht: [], vorlagen: [], aktivitaet: [] };
 }

@@ -46,8 +46,11 @@ function vorbelegen(maxeAuch = true) {
     const m = C.maxAusTraining(id, training);
     if (m) a.maxe[lift] = { kg: m, wdh: 1, ausTraining: true };
   }
+  const e = store.getEinstellungen();
   if (!a.kg) a.kg = kg();
-  if (!a.geschlecht) a.geschlecht = store.getEinstellungen().geschlecht === 'w' ? 'w' : 'm';
+  if (!a.geschlecht) a.geschlecht = e.geschlecht === 'w' ? 'w' : 'm';
+  if (!a.zielTotal && Number(e.zielTotal)) a.zielTotal = Number(e.zielTotal);
+  if (!a.wettkampf && e.wettkampf) a.wettkampf = e.wettkampf;
 }
 
 const karte = (feld, id, titel, text, an) =>
@@ -294,12 +297,15 @@ export const aktionen = {
   async 'coach-wahl'(el) {
     zustand.antworten[el.dataset.feld] = el.value;
     sichern();
+    // Wettkampfdatum gilt auch für den Countdown auf der Home-Seite
+    if (el.dataset.feld === 'wettkampf') store.setEinstellungen({ ...store.getEinstellungen(), wettkampf: el.value });
   },
 
   async 'coach-feld'(el) {
     const n = leseZahl(el.value);
     zustand.antworten[el.dataset.feld] = n > 0 ? n : '';
     sichern();
+    if (el.dataset.feld === 'zielTotal' && n > 0) store.setEinstellungen({ ...store.getEinstellungen(), zielTotal: n });
   },
 
   async 'coach-max'(el) {

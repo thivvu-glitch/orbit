@@ -557,6 +557,9 @@ details[open].card > summary { color: var(--ak); }
 .rechnung b { color: var(--ak); font-weight: 600; }
 .mehr-felder summary { min-height: 40px; display: flex; align-items: center; color: var(--gedaempft); font: 11px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
 .mehr-felder[open] summary { margin-bottom: 8px; }
+.anleitung .tipps { color: var(--text); font-size: 13.5px; gap: 10px; }
+.anleitung .tipps ul { margin: 6px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--gedaempft); }
+.anleitung code { font: 12px var(--mono); color: var(--ak); }
 
 /* ---------- Home ---------- */
 .energie-zahlen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -601,6 +604,24 @@ details[open].card > summary { color: var(--ak); }
 .gewicht-kopf .einheit { font-size: 16px; color: var(--gedaempft); }
 .gewicht-kopf small { font: 11px/1.3 var(--mono); color: var(--gedaempft); letter-spacing: 0.4px; }
 
+/* ---------- Aufwärmen und Scheiben ---------- */
+details.aufwaermen > summary { list-style: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; cursor: pointer; }
+.aufwaermen summary::-webkit-details-marker { display: none; }
+.aufwaermen summary .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aufwaerm-liste { display: flex; flex-direction: column; }
+.aufwaerm-zeile { display: grid; grid-template-columns: 78px 44px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--linie-leise); }
+.aufwaerm-zeile:last-child { border-bottom: 0; }
+.aufwaerm-zeile.arbeit b { color: var(--ak); }
+.scheiben { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.scheibe { min-width: 28px; height: 24px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; font: 600 11px/1 var(--mono); font-style: normal; color: #fff; }
+.s-rot { background: #D9443A; }
+.s-blau { background: #2F6FD6; }
+.s-gelb { background: #E8C43A; color: #1A1A1A; }
+.s-gruen { background: #3BA55C; }
+.s-weiss { background: #EEEEEE; color: #1A1A1A; }
+.s-schwarz { background: #1E1E1E; border: 1px solid #555; }
+.s-chrom { background: #B9BDC2; color: #1A1A1A; }
+
 /* ---------- Plan-Coach ---------- */
 .knopf-reihe { display: flex; gap: 10px; }
 .knopf-reihe > .btn { flex: 1; min-width: 0; padding: 0 10px; }
@@ -638,6 +659,14 @@ button.zurueck-text { border: 0; background: none; padding: 0; }
 .passend { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .passend .label { margin-top: 8px; }
 .passend .row-btn:disabled { opacity: 0.45; }
+
+/* Wettkampf und Rückblick */
+.countdown { display: flex; align-items: baseline; gap: 10px; }
+.countdown b { font: 700 48px/1 var(--anzeige); color: var(--ak); }
+.countdown span { color: var(--gedaempft); font: 13px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+.wettkampf .kachel { min-height: 0; }
+.rueckblick .woche { border: 0; padding: 4px 0; background: none; }
+.rueckblick p .ic { display: inline-block; vertical-align: -3px; color: var(--ak); }
 
 /* ---------- Titelbilder der Pläne ---------- */
 .plan-karte { gap: 10px; }
@@ -684,6 +713,14 @@ button.zurueck-text { border: 0; background: none; padding: 0; }
 .quelle { font: 10px/1 var(--mono); letter-spacing: 1px; color: var(--ak); text-transform: uppercase; min-width: 52px; }
 .tag-mini { font: 11px/1 var(--mono); color: var(--ak); }
 .produkt-kopf { display: flex; align-items: center; gap: 12px; }
+.vorlage-zeile { gap: 4px; }
+.vorlage-zeile .row-btn { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 56px; border-bottom: 0; padding: 0; color: var(--text); text-align: left; }
+.vorlage-zeile .row-btn > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.vorlage-zeile .tag-mini { color: var(--ak); font-size: 18px; }
+.vorlage-symbole { min-width: 44px; font-size: 18px; letter-spacing: -2px; }
+.vorlage-form { padding-top: 10px; border-top: 1px solid var(--linie-leise); }
+.haken-zeile { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
+.haken-zeile input { width: 20px; height: 20px; accent-color: var(--ak); }
 .ess-bild { position: relative; width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid var(--linie); border-radius: 6px; background: rgba(var(--text-rgb), 0.06); font-size: 22px; line-height: 1; }
 .ess-bild.gross { width: 64px; height: 64px; font-size: 34px; }
 .ess-bild img { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }

@@ -45,6 +45,8 @@ function verarbeiten_(anfrage) {
       case 'delete':
         loeschen_(ss, anfrage.collection, anfrage.id);
         return { ok: true };
+      case 'health':
+        return { ok: true, gespeichert: gesundheit_(ss, anfrage) };
       default:
         return { ok: false, error: 'Unbekannte Aktion' };
     }
@@ -139,4 +141,35 @@ function loeschen_(ss, name, id) {
   for (let i = daten.length - 1; i >= 1; i--) {
     if (String(daten[i][idSpalte]) === String(id)) blatt.deleteRow(i + 1);
   }
+}
+
+// Zahl aus einem Kurzbefehl: akzeptiert Zahlen und Text wie "2'345,6 kcal"
+function zahl_(wert) {
+  if (typeof wert === 'number') return isFinite(wert) ? wert : 0;
+  const text = String(wert == null ? '' : wert).replace(/[’'\s]/g, '').replace(',', '.').replace(/[^0-9.\-]/g, '');
+  const n = Number(text);
+  return isFinite(n) ? n : 0;
+}
+
+// Daten aus Apple Health (Kurzbefehl auf dem iPhone): Verbrauch und Schritte pro Tag, Gewicht
+// Erwartet: { token, action: 'health', aktiv, ruhe, schritte, kg, datum? (yyyy-MM-dd, sonst heute) }
+function gesundheit_(ss, a) {
+  const zeitzone = ss.getSpreadsheetTimeZone();
+  const datum = /^\d{4}-\d{2}-\d{2}$/.test(String(a.datum || '')) ? String(a.datum) : Utilities.formatDate(new Date(), zeitzone, 'yyyy-MM-dd');
+  const jetzt = new Date().toISOString();
+  const aktiv = Math.round(zahl_(a.aktiv));
+  const ruhe = Math.round(zahl_(a.ruhe));
+  const schritte = Math.round(zahl_(a.schritte));
+  const kg = Math.round(zahl_(a.kg) * 10) / 10;
+  const gespeichert = [];
+  if (aktiv > 0 || ruhe > 0 || schritte > 0) {
+    schreiben_(ss, 'aktivitaet', [{ id: 'a-' + datum, datum: datum, aktiv: aktiv, ruhe: ruhe, schritte: schritte, quelle: 'health', aktualisiert: jetzt }]);
+    gespeichert.push('aktivitaet');
+  }
+  if (kg >= 30 && kg <= 300) {
+    const vorhanden = lesen_(ss, 'gewicht').filter(function (r) { return String(r.datum) === datum; })[0];
+    schreiben_(ss, 'gewicht', [{ id: vorhanden ? vorhanden.id : 'g-' + datum, datum: datum, kg: kg, quelle: 'health', aktualisiert: jetzt }]);
+    gespeichert.push('gewicht');
+  }
+  return gespeichert;
 }

@@ -82,6 +82,49 @@ function designKarte(e, ziel) {
     </section>`;
 }
 
+function wettkampfKarte(e, ziel) {
+  return `<form class="card" data-form="einstellungen" id="wettkampf" ${ziel === 'wettkampf' ? 'data-ziel' : ''}>
+      <span class="label">Wettkampf</span>
+      <p class="hint">Mit Datum zeigt die Home-Seite einen Countdown, dein geschätztes Maximum pro Lift und die passende Phase. Das Ziel-Total und die Gewichtsklasse sind freiwillig.</p>
+      <div class="grid2">
+        <label class="field">Datum<input name="wettkampf" type="date" value="${esc(e.wettkampf || '')}"></label>
+        <label class="field">Ziel-Total kg<input name="zielTotal" type="number" inputmode="numeric" value="${esc(e.zielTotal || '')}" placeholder="z. B. 600"></label>
+        <label class="field">Gewichtsklasse bis kg<input name="klasse" type="number" inputmode="decimal" step="0.5" value="${esc(e.klasse || '')}" placeholder="z. B. 83"></label>
+      </div>
+      <button class="btn" type="submit">Speichern</button>
+    </form>`;
+}
+
+function healthKarte(ziel) {
+  const akt = [...store.alle('aktivitaet')].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+  const gew = [...store.alle('gewicht')].filter((g) => g.quelle === 'health').sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+  const status = akt || gew
+    ? `<div class="rechnung">${akt ? `<span>Zuletzt ${esc(akt.datum)}: <b>${esc(zahl(akt.aktiv, 0))}</b> aktiv + <b>${esc(zahl(akt.ruhe, 0))}</b> Ruhe kcal${Number(akt.schritte) ? `, <b>${esc(zahl(akt.schritte, 0))}</b> Schritte` : ''}</span>` : ''}${gew ? `<span>Gewicht von der Waage/Uhr: <b>${esc(zahl(gew.kg))}</b> kg (${esc(gew.datum)})</span>` : ''}</div>`
+    : '<p class="hint">Noch keine Daten angekommen.</p>';
+  return `<section class="card" id="health" ${ziel === 'health' ? 'data-ziel' : ''}>
+      <span class="label">Apple Health · Apple Watch · Garmin</span>
+      <p class="hint">Ein Kurzbefehl auf dem iPhone schickt jeden Abend deinen gemessenen Verbrauch (aktive und Ruhe-Kalorien), deine Schritte und dein Gewicht aus der Health-App in dein Sheet. Dann rechnet die Home-Seite für vergangene Tage mit deinem echten Verbrauch statt mit der Schätzung.</p>
+      ${status}
+      <details class="mehr-felder anleitung" ${ziel === 'health' ? 'open' : ''}>
+        <summary>So richtest du es ein (einmal, etwa 10 Minuten)</summary>
+        <ol class="tipps">
+          <li><b>Garmin:</b> In der Garmin-Connect-App die Verbindung zur Health-App einschalten und aktive Energie, Ruheenergie, Schritte und Gewicht freigeben. Mit einer Apple Watch ist alles schon in Health.</li>
+          <li><b>Google-Skript aktualisieren:</b> Im Apps-Script-Projekt den Code durch die neue Datei <code>apps-script/Code.gs</code> ersetzen, speichern, dann Bereitstellen → Bereitstellungen verwalten → Stift → Version «Neue Version» → Bereitstellen. Die URL bleibt gleich.</li>
+          <li><b>Kurzbefehl bauen</b> (App Kurzbefehle → +, Name «Orbit Health»):
+            <ul>
+              <li>Aktion «Health-Messungen suchen» (Suchwort «Health», englisch «Find Health Samples»): Typ <b>Aktive Energie</b>, Startdatum <b>heute</b>. Danach Aktion «Statistiken berechnen» (englisch «Calculate Statistics»): <b>Summe</b>.</li>
+              <li>Das Gleiche für <b>Ruheenergie</b> und für <b>Schritte</b> (je mit Summe).</li>
+              <li>Noch einmal «Health-Messungen suchen»: Typ <b>Gewicht</b>, sortiert nach Startdatum, neueste zuerst, Begrenzen auf <b>1</b>.</li>
+              <li>Aktion «Inhalte von URL abrufen» (englisch «Get Contents of URL»): deine Web-App-URL, Methode <b>POST</b>, Anfragetext <b>JSON</b> mit den Feldern <code>token</code> (Text: dein Token), <code>action</code> (Text: <code>health</code>), <code>aktiv</code>, <code>ruhe</code>, <code>schritte</code> (je die Summe von oben) und <code>kg</code> (das Gewicht).</li>
+            </ul>
+          </li>
+          <li><b>Automatisch:</b> Kurzbefehle → Automation → Neue Automation → Tageszeit 23:30, täglich, «Sofort ausführen» → «Orbit Health».</li>
+          <li>Einmal von Hand starten: Hier oben steht dann das Datum der letzten Daten.</li>
+        </ol>
+      </details>
+    </section>`;
+}
+
 export function viewEinstellungen(ziel = '') {
   const e = store.getEinstellungen();
   const modus = store.istRemote() ? 'Google Sheets verbunden' : 'Nur lokal auf diesem Gerät';
@@ -94,6 +137,8 @@ export function viewEinstellungen(ziel = '') {
       <a class="row row-btn" href="#/uebungen">${icon('raster')}<span class="grow"><b>Übungspool</b><span class="hint">${esc(anzahl)} Übungen mit Zeichnungen, eigene Übungen</span></span>${icon('rechts')}</a>
       <a class="row row-btn" href="#/verlauf">${icon('kurve')}<span class="grow"><b>Verlauf</b><span class="hint">Gewichte aller Übungen</span></span>${icon('rechts')}</a>
     </section>
+    ${wettkampfKarte(e, ziel)}
+    ${healthKarte(ziel)}
     ${designKarte(e, ziel)}
     <form class="card" data-form="einstellungen" id="sheets" ${ziel === 'sheets' ? 'data-ziel' : ''}>
       <span class="label">Google Sheets</span>
@@ -173,7 +218,7 @@ export const aktionen = {
   },
 };
 
-const ZAHLEN = new Set(['kg', 'cm', 'alter', 'proteinZiel', 'eigenerBedarf']);
+const ZAHLEN = new Set(['kg', 'cm', 'alter', 'proteinZiel', 'eigenerBedarf', 'zielTotal', 'klasse']);
 
 export const formulare = {
   async einstellungen(form) {

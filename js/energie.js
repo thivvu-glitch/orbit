@@ -55,14 +55,24 @@ export const fettGramm = (bilanz) => Math.round((Number(bilanz) || 0) / (KCAL_PR
 
 const summe = (liste, feld) => liste.reduce((s, x) => s + (Number(x[feld]) || 0), 0);
 
-// Ein Tag: gegessen, Protein, Training, Verbrauch, Bilanz
-export function tag(datum, { essen, einheiten, profil }) {
+// Ein Tag: gegessen, Protein, Training, Verbrauch, Bilanz.
+// Für vergangene Tage nimmt Orbit den gemessenen Verbrauch der Uhr (aktive + Ruheenergie aus Apple Health),
+// falls vorhanden. Das Training steckt dort schon drin. Für heute bleibt es bei der Schätzung, weil der Tag noch läuft.
+export function tag(datum, { essen, einheiten, profil, aktivitaet = [], heute = '' }) {
   const e = essen.filter((x) => x.datum === datum);
   const gegessen = Math.round(summe(e, 'kcal'));
   const protein = Math.round(summe(e, 'eiweiss'));
   const training = Math.round(summe(einheiten.filter((x) => x.datum === datum), 'kcal'));
   const alltag = alltagsVerbrauch(profil);
-  const verbrauch = alltag == null ? null : alltag + training;
+  const akt = aktivitaet.find((x) => x.datum === datum);
+  let gemessen = null;
+  if (akt && datum < (heute || iso())) {
+    const aktiv = Number(akt.aktiv) || 0;
+    const ruhe = Number(akt.ruhe) || 0;
+    const gu = grundumsatz(profil);
+    if (aktiv + ruhe > 0) gemessen = ruhe > 0 ? aktiv + ruhe : gu ? gu + aktiv : null;
+  }
+  const verbrauch = gemessen != null ? Math.round(gemessen) : alltag == null ? null : alltag + training;
   return {
     datum,
     eintraege: e.length,
@@ -70,6 +80,8 @@ export function tag(datum, { essen, einheiten, profil }) {
     protein,
     training,
     verbrauch,
+    quelle: gemessen != null ? 'uhr' : 'schaetzung',
+    schritte: akt ? Math.round(Number(akt.schritte) || 0) : 0,
     bilanz: verbrauch == null || !e.length ? null : gegessen - verbrauch,
   };
 }
@@ -77,7 +89,8 @@ export function tag(datum, { essen, einheiten, profil }) {
 // Die letzten n abgeschlossenen Tage vor heute (älteste zuerst)
 export function letzteTage(n, daten, heute = new Date()) {
   const tage = [];
-  for (let i = n; i >= 1; i--) tage.push(tag(iso(addTage(heute, -i)), daten));
+  const mitHeute = { ...daten, heute: iso(heute) };
+  for (let i = n; i >= 1; i--) tage.push(tag(iso(addTage(heute, -i)), mitHeute));
   return tage;
 }
 
@@ -123,8 +136,14 @@ export function wochenSchnitt(tage) {
 
 // Gewicht: Einträge sortiert, gleitender 7-Tage-Schnitt, Veränderung
 export function gewichtsVerlauf(eintraege) {
-  const liste = eintraege
-    .filter((e) => Number(e.kg) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(e.datum)))
+  // Pro Tag ein Wert: der zuletzt gespeicherte (z. B. von Hand und von der Waage am selben Tag)
+  const proTag = new Map();
+  for (const e of eintraege) {
+    if (!(Number(e.kg) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(e.datum))) continue;
+    const alt = proTag.get(e.datum);
+    if (!alt || String(e.aktualisiert || '') >= String(alt.aktualisiert || '')) proTag.set(e.datum, e);
+  }
+  const liste = [...proTag.values()]
     .map((e) => ({ datum: e.datum, kg: Number(e.kg) }))
     .sort((a, b) => a.datum.localeCompare(b.datum));
   const mitSchnitt = liste.map((e) => {
